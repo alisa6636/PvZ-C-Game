@@ -522,3 +522,11 @@ bool next_level(Game *g) {
     load_level(g, g->currentLevel + 1);
     return true;
 }
+
+/* 關卡選擇：從主選單直接進入指定關卡（關卡選擇畫面使用）
+ * levelId 必須在 1~MAX_LEVELS 之間，否則回傳 false 不改變遊戲狀態 */
+bool select_level(Game *g, int levelId) {
+    if (levelId < 1 || levelId > MAX_LEVELS) return false;
+    load_level(g, levelId);
+    return true;
+}

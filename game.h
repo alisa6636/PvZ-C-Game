@@ -146,6 +146,7 @@ void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
 bool check_level_clear(Game *g);
 bool next_level(Game *g);          /* 進入下一關（回傳是否成功） */
+bool select_level(Game *g, int levelId); /* 關卡選擇：直接跳到指定關卡 */
 bool collect_sun_at(Game *g, int x, int y);  /* 收集陽光 */
 
 /* art-audio 分支：SDL2 渲染與音效（僅 USE_SDL 時編譯） */
