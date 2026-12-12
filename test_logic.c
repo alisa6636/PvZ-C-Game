@@ -9,6 +9,13 @@
 #include "game.h"
 #include <stdio.h>
 
+/* 簡易斷言：通過印 ✓，失敗印 ✗ 並累計失敗數 */
+static int failures = 0;
+#define CHECK(cond, msg) do { \
+    if (cond) { printf("  [PASS] %s\n", msg); } \
+    else { printf("  [FAIL] %s\n", msg); failures++; } \
+} while (0)
+
 int main(void) {
     Game g;
     game_init(&g);
@@ -86,6 +93,50 @@ int main(void) {
     printf("  → 櫻桃炸彈 3x3 範圍傷害 1800，普通殭屍(200hp)應被秒殺 %s\n",
            (zAfter < zBefore ? "✓" : "✗"));
 
+    /* ===== 邊界測試 ===== */
+    printf("\n=== 邊界測試 ===\n");
+
+    /* 1. 陽光不足時种植應該失敗（place_plant 是 void，改檢查結果） */
+    load_level(&g, 1);
+    g.sun = 0;
+    place_plant(&g, PLANT_SUNFLOWER, 0, 0);
+    bool planted = false;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].row == 0 && g.plants[i].col == 0)
+            planted = true;
+    CHECK(!planted, "陽光不足(0)時种植失敗");
+    CHECK(g.sun == 0, "种植失敗後陽光不變");
+
+    /* 2. 無效列的殭屍應該被忽略（不 crash、不建立） */
+    int zCountBefore = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zCountBefore++;
+    spawn_zombie(&g, ZOMBIE_NORMAL, -1);
+    spawn_zombie(&g, ZOMBIE_NORMAL, ROWS);
+    int zCountAfter = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zCountAfter++;
+    CHECK(zCountAfter == zCountBefore, "無效列(-1, ROWS)的殭屍被忽略");
+
+    /* 3. 殭屍走到最左邊 → 遊戲失敗（速度 0.2/幀，直接設在界外讓它立刻觸發） */
+    load_level(&g, 1);
+    spawn_zombie(&g, ZOMBIE_NORMAL, 0);
+    g.zombies[0].x = -25;   /* 已小於 -20，下一幀移動後即判定失敗 */
+    for (int f = 0; f < 10 && g.state == STATE_PLAYING; f++) update_playing(&g);
+    CHECK(g.state == STATE_GAME_OVER, "殭屍突破左邊界 → 遊戲失敗");
+
+    /* 4. 暫停/繼續 */
+    load_level(&g, 1);
+    g.state = STATE_PLAYING;
+    toggle_pause(&g);
+    CHECK(g.state == STATE_PAUSED, "toggle_pause: PLAYING → PAUSED");
+    /* 暫停中 update_playing 不應該改變遊戲內容 */
+    int sunBeforePause = g.sun;
+    for (int f = 0; f < 100; f++) update_playing(&g);
+    CHECK(g.state == STATE_PAUSED, "暫停中狀態維持 PAUSED");
+    CHECK(g.sun == sunBeforePause, "暫停中陽光不會增加");
+    toggle_pause(&g);
+    CHECK(g.state == STATE_PLAYING, "toggle_pause: PAUSED → PLAYING");
+
     printf("\n=== 測試完成 ===\n");
-    return 0;
+    printf("失敗項目: %d\n", failures);
+    return failures == 0 ? 0 : 1;
 }

@@ -141,6 +141,7 @@ const char *zombie_name(ZombieType t);
 /* logic 分支：遊戲邏輯 */
 void game_loop(Game *g);
 void update_playing(Game *g);
+void toggle_pause(Game *g);            /* 暫停/繼續（PLAYING <-> PAUSED） */
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
 bool check_level_clear(Game *g);
