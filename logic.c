@@ -1,0 +1,465 @@
+/*
+ * logic.c - 遊戲邏輯（feature/logic 分支）
+ * 純 C 實作，不依賴 SDL2，可獨立編譯測試
+ * 負責：主更新迴圈、殭屍移動、碰撞、波次生成、5 關流程
+ */
+#include "game.h"
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+/* ===== 內部輔助 ===== */
+
+/* 在棋盤上找空格（回傳是否成功） */
+static bool is_cell_empty(Game *g, int row, int col) {
+    for (int i = 0; i < MAX_PLANTS; i++) {
+        if (g->plants[i].active &&
+            g->plants[i].row == row &&
+            g->plants[i].col == col) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* 找一串 active 的物件索引，沒有回傳 -1 */
+static int find_inactive_plant(Game *g) {
+    for (int i = 0; i < MAX_PLANTS; i++) {
+        if (!g->plants[i].active) return i;
+    }
+    return -1;
+}
+
+static int find_inactive_zombie(Game *g) {
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        if (!g->zombies[i].active) return i;
+    }
+    return -1;
+}
+
+static int find_inactive_projectile(Game *g) {
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        if (!g->projectiles[i].active) return i;
+    }
+    return -1;
+}
+
+static int find_inactive_sun(Game *g) {
+    for (int i = 0; i < MAX_SUN; i++) {
+        if (!g->suns[i].active) return i;
+    }
+    return -1;
+}
+
+/* 取得植物/殭屍的統計資料 */
+static int count_active_plants(Game *g) {
+    int n = 0;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g->plants[i].active) n++;
+    return n;
+}
+
+static int count_active_zombies(Game *g) {
+    int n = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g->zombies[i].active) n++;
+    return n;
+}
+
+/* ===== 物件初始化 ===== */
+
+void game_init(Game *g) {
+    memset(g, 0, sizeof(Game));
+    g->state = STATE_MENU;
+    g->currentLevel = 1;
+    g->sun = 50;           /* 初始陽光 */
+    g->selectedPlant = PLANT_NONE;
+    g->frameCount = 0;
+
+    /* 五關定義（關卡名稱之後由 story 分支填入） */
+    const char *names[MAX_LEVELS] = {
+        "Level 1 - Front Lawn",
+        "Level 2 - Night Fog",
+        "Level 3 - Pool Side",
+        "Level 4 - Roof Top",
+        "Level 5 - Final Showdown"
+    };
+    int budgets[MAX_LEVELS]   = { 10, 15, 20, 25, 30 };
+    int intervals[MAX_LEVELS] = { 300, 250, 200, 150, 120 };
+    int bossHp[MAX_LEVELS]    = { 200, 300, 400, 500, 800 };
+
+    for (int i = 0; i < MAX_LEVELS; i++) {
+        g->levels[i].levelId = i + 1;
+        strncpy(g->levels[i].name, names[i], sizeof(g->levels[i].name) - 1);
+        g->levels[i].zombieBudget = budgets[i];
+        g->levels[i].spawnInterval = intervals[i];
+        g->levels[i].bossHp = bossHp[i];
+        g->levels[i].bossType = ZOMBIE_BOSS;
+        /* 每關解鎖植物（預設） */
+        g->levels[i].unlockable[0] = PLANT_SUNFLOWER;
+        g->levels[i].unlockable[1] = PLANT_PEA_SHOOTER;
+        g->levels[i].unlockable[2] = (i >= 1) ? PLANT_WALL_NUT : PLANT_CHERRY_BOMB;
+    }
+}
+
+void load_level(Game *g, int levelId) {
+    if (levelId < 1 || levelId > MAX_LEVELS) return;
+
+    /* 清空所有物件 */
+    for (int i = 0; i < MAX_PLANTS; i++)      g->plants[i].active = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)     g->zombies[i].active = false;
+    for (int i = 0; i < MAX_PROJECTILES; i++) g->projectiles[i].active = false;
+    for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
+
+    g->currentLevel = levelId;
+    g->sun = 50;
+    g->zombiesKilled = 0;
+    g->frameCount = 0;
+    g->state = STATE_PLAYING;
+}
+
+const char *plant_name(PlantType t) {
+    switch (t) {
+        case PLANT_SUNFLOWER:  return "Sunflower";
+        case PLANT_PEA_SHOOTER:return "Pea Shooter";
+        case PLANT_WALL_NUT:   return "Wall-nut";
+        case PLANT_CHERRY_BOMB:return "Cherry Bomb";
+        default:               return "None";
+    }
+}
+
+const char *zombie_name(ZombieType t) {
+    switch (t) {
+        case ZOMBIE_NORMAL: return "Normal Zombie";
+        case ZOMBIE_FLAG:   return "Flag Zombie";
+        case ZOMBIE_CONE:   return "Conehead Zombie";
+        case ZOMBIE_BUCKET: return "Buckethead Zombie";
+        case ZOMBIE_BOSS:   return "BOSS";
+        default:            return "None";
+    }
+}
+
+/* ===== 玩家操作 ===== */
+
+void place_plant(Game *g, PlantType t, int row, int col) {
+    if (g->state != STATE_PLAYING) return;
+    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
+    if (!is_cell_empty(g, row, col)) return;
+
+    /* 陽光照射消耗檢查（標準造價） */
+    int cost = 0;
+    switch (t) {
+        case PLANT_SUNFLOWER:  cost = 50;  break;
+        case PLANT_PEA_SHOOTER:cost = 100; break;
+        case PLANT_WALL_NUT:   cost = 50;  break;
+        case PLANT_CHERRY_BOMB:cost = 150; break;
+        default: return;
+    }
+    if (g->sun < cost) return;
+
+    int idx = find_inactive_plant(g);
+    if (idx < 0) return;
+
+    g->sun -= cost;
+    Plant *p = &g->plants[idx];
+    p->active = true;
+    p->type = t;
+    p->row = row;
+    p->col = col;
+    p->cooldown = 0;
+
+    /* 依植物類型設定血量與冷卻 */
+    switch (t) {
+        case PLANT_SUNFLOWER:
+            p->hp = p->maxHp = 300;
+            p->cooldown = 600;      /* 每 10 秒產陽光 */
+            break;
+        case PLANT_PEA_SHOOTER:
+            p->hp = p->maxHp = 300;
+            p->cooldown = 90;       /* 每 1.5 秒發射 */
+            break;
+        case PLANT_WALL_NUT:
+            p->hp = p->maxHp = 1000;
+            break;
+        case PLANT_CHERRY_BOMB:
+            p->hp = p->maxHp = 1;   /* 爆炸後消失 */
+            break;
+    }
+    p->cost = cost;
+}
+
+/* 收集陽光（輸入層呼叫，傳入滑鼠座標） */
+bool collect_sun_at(Game *g, int x, int y) {
+    for (int i = 0; i < MAX_SUN; i++) {
+        Sun *s = &g->suns[i];
+        if (!s->active) continue;
+        /* 簡易碰撞：滑鼠點到陽光範圍 */
+        int dx = x - (int)s->x;
+        int dy = y - (int)s->y;
+        if (dx * dx + dy * dy < 30 * 30) {
+            g->sun += s->value;
+            s->active = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* ===== 殭屍生成 ===== */
+
+void spawn_zombie(Game *g, ZombieType t, int row) {
+    int idx = find_inactive_zombie(g);
+    if (idx < 0) return;
+
+    Zombie *z = &g->zombies[idx];
+    z->active = true;
+    z->type = t;
+    z->row = row;
+    z->x = (float)(COLS * CELL_W);   /* 從右側外進入 */
+    z->eating = false;
+    z->animFrame = 0;
+
+    /* 依類型設定屬性 */
+    switch (t) {
+        case ZOMBIE_NORMAL:
+            z->hp = z->maxHp = 200;
+            z->armorHp = 0;
+            z->speed = 0.2f;
+            z->damage = 1;
+            break;
+        case ZOMBIE_FLAG:
+            z->hp = z->maxHp = 200;
+            z->armorHp = 0;
+            z->speed = 0.4f;
+            z->damage = 1;
+            break;
+        case ZOMBIE_CONE:
+            z->hp = z->maxHp = 200;
+            z->armorHp = 370;
+            z->speed = 0.2f;
+            z->damage = 1;
+            break;
+        case ZOMBIE_BUCKET:
+            z->hp = z->maxHp = 200;
+            z->armorHp = 1100;
+            z->speed = 0.2f;
+            z->damage = 1;
+            break;
+        case ZOMBIE_BOSS:
+            z->hp = z->maxHp = g->levels[g->currentLevel - 1].bossHp;
+            z->armorHp = 0;
+            z->speed = 0.1f;
+            z->damage = 2;
+            break;
+    }
+}
+
+/* ===== 每幀更新（核心） ===== */
+
+void update_playing(Game *g) {
+    if (g->state != STATE_PLAYING) return;
+    g->frameCount++;
+
+    Level *lv = &g->levels[g->currentLevel - 1];
+
+    /* --- 1. 植物行動 --- */
+    for (int i = 0; i < MAX_PLANTS; i++) {
+        Plant *p = &g->plants[i];
+        if (!p->active) continue;
+
+        if (p->type == PLANT_SUNFLOWER) {
+            /* 生產陽光 */
+            if (p->cooldown > 0) p->cooldown--;
+            else {
+                int si = find_inactive_sun(g);
+                if (si >= 0) {
+                    Sun *s = &g->suns[si];
+                    s->active = true;
+                    s->x = p->col * CELL_W + CELL_W / 2.0f;
+                    s->y = p->row * CELL_H + CELL_H / 2.0f;
+                    s->value = 25;
+                    s->fromSky = false;
+                    s->lifetime = 600;   /* 10 秒後消失 */
+                }
+                p->cooldown = 600;
+            }
+        }
+        else if (p->type == PLANT_PEA_SHOOTER) {
+            /* 同列有殭屍才發射 */
+            bool target = false;
+            for (int j = 0; j < MAX_ZOMBIES; j++) {
+                Zombie *z = &g->zombies[j];
+                if (z->active && z->row == p->row && z->x > p->col * CELL_W) {
+                    target = true;
+                    break;
+                }
+            }
+            if (target) {
+                if (p->cooldown > 0) p->cooldown--;
+                else {
+                    int pi = find_inactive_projectile(g);
+                    if (pi >= 0) {
+                        Projectile *pr = &g->projectiles[pi];
+                        pr->active = true;
+                        pr->row = p->row;
+                        pr->x = p->col * CELL_W + CELL_W;
+                        pr->y = p->row * CELL_H + CELL_H / 2.0f;
+                        pr->speed = 5.0f;
+                        pr->damage = 20;
+                    }
+                    p->cooldown = 90;
+                }
+            }
+        }
+        else if (p->type == PLANT_CHERRY_BOMB) {
+            /* 櫻桃炸彈：放置後短延遲爆炸（此處簡化：立即對 surrounds 範圍傷害） */
+            /* 實際爆炸邏輯在 logic 進階版實作，先標記 */
+        }
+    }
+
+    /* --- 2. 投射物移動與碰撞 --- */
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        Projectile *pr = &g->projectiles[i];
+        if (!pr->active) continue;
+
+        pr->x += pr->speed;
+
+        /* 飛出視窗右側則移除 */
+        if (pr->x > COLS * CELL_W + 50) {
+            pr->active = false;
+            continue;
+        }
+
+        /* 碰撞殭屍 */
+        for (int j = 0; j < MAX_ZOMBIES; j++) {
+            Zombie *z = &g->zombies[j];
+            if (!z->active || z->row != pr->row) continue;
+
+            int zx = (int)z->x;
+            if (pr->x >= zx && pr->x <= zx + 60) {
+                /* 命中：先扣防具再扣血 */
+                if (z->armorHp > 0) {
+                    z->armorHp -= pr->damage;
+                    if (z->armorHp < 0) {
+                        z->hp += z->armorHp;   /* 溢出傷害轉到血量 */
+                        z->armorHp = 0;
+                    }
+                } else {
+                    z->hp -= pr->damage;
+                }
+                pr->active = false;
+
+                if (z->hp <= 0) {
+                    z->active = false;
+                    g->zombiesKilled++;
+                }
+                break;
+            }
+        }
+    }
+
+    /* --- 3. 殭屍移動與啃食 --- */
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        Zombie *z = &g->zombies[i];
+        if (!z->active) continue;
+
+        /* 找同列、前方最近的植物 */
+        Plant *target = NULL;
+        int targetCol = -1;
+        for (int j = 0; j < MAX_PLANTS; j++) {
+            Plant *p = &g->plants[j];
+            if (!p->active || p->row != z->row) continue;
+            /* 殭屍 x 座標落在該植物格子內 */
+            int pLeft = p->col * CELL_W;
+            int pRight = pLeft + CELL_W;
+            if ((int)z->x >= pLeft && (int)z->x < pRight) {
+                target = p;
+                targetCol = p->col;
+                break;
+            }
+        }
+
+        if (target) {
+            /* 啃食植物 */
+            z->eating = true;
+            target->hp -= z->damage;
+            if (target->hp <= 0) {
+                target->active = false;
+            }
+        } else {
+            /* 移動 */
+            z->eating = false;
+            z->x -= z->speed;
+
+            /* 到達最左側 → 遊戲結束 */
+            if (z->x < -20) {
+                g->state = STATE_GAME_OVER;
+                return;
+            }
+        }
+    }
+
+    /* --- 4. 陽光更新（天上掉下來的） --- */
+    /* 每 600 幀（10 秒）掉一個陽光 */
+    if (g->frameCount % 600 == 0) {
+        int si = find_inactive_sun(g);
+        if (si >= 0) {
+            Sun *s = &g->suns[si];
+            s->active = true;
+            s->x = (float)(rand() % (COLS * CELL_W));
+            s->y = 0;
+            s->value = 25;
+            s->fromSky = true;
+            s->lifetime = 600;
+        }
+    }
+    for (int i = 0; i < MAX_SUN; i++) {
+        Sun *s = &g->suns[i];
+        if (!s->active) continue;
+        if (s->lifetime > 0) s->lifetime--;
+        else s->active = false;
+    }
+
+    /* --- 5. 波次生成 --- */
+    /* 用 zombieBudget 控制：每 spawnInterval 幀生成一隻，直到預算用完 */
+    static int spawned = 0;   /* 本關已生成數（簡化：用全域重置） */
+    if (g->frameCount == 1) spawned = 0;   /* 新關卡重置 */
+
+    if (spawned < lv->zombieBudget &&
+        g->frameCount % lv->spawnInterval == 0) {
+
+        ZombieType t = ZOMBIE_NORMAL;
+        /* 依關卡進度決定種類 */
+        int progress = spawned * 100 / lv->zombieBudget;
+        if (g->currentLevel >= 2 && progress > 30) t = ZOMBIE_CONE;
+        if (g->currentLevel >= 3 && progress > 60) t = ZOMBIE_BUCKET;
+        if (progress == 50) t = ZOMBIE_FLAG;
+
+        int row = rand() % ROWS;
+        spawn_zombie(g, t, row);
+        spawned++;
+    }
+
+    /* --- 6. Boss 生成（預算快用完時） --- */
+    if (spawned == lv->zombieBudget && count_active_zombies(g) == 0) {
+        spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
+        spawned++;   /* 標記 Boss 已生成 */
+    }
+
+    /* --- 7. 關卡完成判定 --- */
+    if (check_level_clear(g)) {
+        g->state = STATE_LEVEL_CLEAR;
+    }
+}
+
+bool check_level_clear(Game *g) {
+    Level *lv = &g->levels[g->currentLevel - 1];
+
+    /* 條件：所有殭屍（含 Boss）都消滅，且波次已結束 */
+    if (count_active_zombies(g) > 0) return false;
+
+    /* Boss 是否已出現過：用 zombiesKilled 是否 >= budget+1 判斷 */
+    if (g->zombiesKilled < lv->zombieBudget + 1) return false;
+
+    return true;
+}
