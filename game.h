@@ -141,6 +141,7 @@ const char *zombie_name(ZombieType t);
 /* logic 分支：遊戲邏輯 */
 void game_loop(Game *g);
 void update_playing(Game *g);
+int  plant_cost(PlantType t);           /* 取得植物造價（無效回傳 -1） */
 void toggle_pause(Game *g);            /* 暫停/繼續（PLAYING <-> PAUSED） */
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);

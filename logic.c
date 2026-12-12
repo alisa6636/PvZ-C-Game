@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <time.h>
 
 /* ===== 內部輔助 ===== */
 
@@ -52,14 +53,7 @@ static int find_inactive_sun(Game *g) {
     return -1;
 }
 
-/* 取得植物/殭屍的統計資料 */
-static int count_active_plants(Game *g) {
-    int n = 0;
-    for (int i = 0; i < MAX_PLANTS; i++)
-        if (g->plants[i].active) n++;
-    return n;
-}
-
+/* 取得殭屍統計資料 */
 static int count_active_zombies(Game *g) {
     int n = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++)
@@ -76,6 +70,7 @@ void game_init(Game *g) {
     g->sun = 50;           /* 初始陽光 */
     g->selectedPlant = PLANT_NONE;
     g->frameCount = 0;
+    srand((unsigned int)time(NULL));   /* 隨機種子：讓每輪遊戲的殭屍列、陽光位置不同 */
 
     /* 五關定義（關卡名稱之後由 story 分支填入） */
     const char *names[MAX_LEVELS] = {
@@ -142,20 +137,26 @@ const char *zombie_name(ZombieType t) {
 
 /* ===== 玩家操作 ===== */
 
+/* 取得植物造價（陽光消耗）；無效植物回傳 -1
+ * 集中管理造價，place_plant 與 UI（art-audio 分支）都參考這裡 */
+int plant_cost(PlantType t) {
+    switch (t) {
+        case PLANT_SUNFLOWER:   return 50;
+        case PLANT_PEA_SHOOTER: return 100;
+        case PLANT_WALL_NUT:    return 50;
+        case PLANT_CHERRY_BOMB: return 150;
+        default:                return -1;
+    }
+}
+
 void place_plant(Game *g, PlantType t, int row, int col) {
     if (g->state != STATE_PLAYING) return;
     if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
     if (!is_cell_empty(g, row, col)) return;
 
-    /* 陽光照射消耗檢查（標準造價） */
-    int cost = 0;
-    switch (t) {
-        case PLANT_SUNFLOWER:  cost = 50;  break;
-        case PLANT_PEA_SHOOTER:cost = 100; break;
-        case PLANT_WALL_NUT:   cost = 50;  break;
-        case PLANT_CHERRY_BOMB:cost = 150; break;
-        default: return;
-    }
+    /* 陽光照射消耗檢查（造價統一由 plant_cost 提供） */
+    int cost = plant_cost(t);
+    if (cost < 0) return;
     if (g->sun < cost) return;
 
     int idx = find_inactive_plant(g);
@@ -468,29 +469,35 @@ void update_playing(Game *g) {
     }
 
     /* --- 5. 波次生成 --- */
-    /* 用 zombieBudget 控制：每 spawnInterval 幀生成一隻，直到預算用完 */
-    static int spawned = 0;   /* 本關已生成數（簡化：用全域重置） */
-    if (g->frameCount == 1) spawned = 0;   /* 新關卡重置 */
+    /* 用 zombieBudget 控制：每 spawnInterval 幀生成一隻，直到預算用完。
+     * 已生成數直接由 frameCount 推算，不用靜態變數——
+     * 換關（load_level 重置 frameCount）或多個 Game 實例都不會互相干擾 */
+    int waveSpawned = (int)(g->frameCount / lv->spawnInterval);
+    if (waveSpawned > lv->zombieBudget) waveSpawned = lv->zombieBudget;
 
-    if (spawned < lv->zombieBudget &&
+    if (waveSpawned >= 1 && waveSpawned <= lv->zombieBudget &&
         g->frameCount % lv->spawnInterval == 0) {
 
         ZombieType t = ZOMBIE_NORMAL;
-        /* 依關卡進度決定種類 */
-        int progress = spawned * 100 / lv->zombieBudget;
+        /* 依關卡進度決定種類（waveSpawned 從 1 起算） */
+        int progress = waveSpawned * 100 / lv->zombieBudget;
         if (g->currentLevel >= 2 && progress > 30) t = ZOMBIE_CONE;
         if (g->currentLevel >= 3 && progress > 60) t = ZOMBIE_BUCKET;
-        if (progress == 50) t = ZOMBIE_FLAG;
+        /* 旗幟殭屍：波次中間固定出一隻
+         * （修正：舊寫法 progress == 50 在預算 15、25 時永遠湊不到，旗幟殭屍不會出現） */
+        if (waveSpawned == lv->zombieBudget / 2) t = ZOMBIE_FLAG;
 
         int row = rand() % ROWS;
         spawn_zombie(g, t, row);
-        spawned++;
     }
 
-    /* --- 6. Boss 生成（預算快用完時） --- */
-    if (spawned == lv->zombieBudget && count_active_zombies(g) == 0) {
+    /* --- 6. Boss 生成（波次預算用完、場上清空之後） --- */
+    /* 條件：波次已結束 + 場上無殭屍 + Boss 尚未被擊殺
+     * （zombiesKilled 達 budget+1 代表 Boss 已死，避免重複生成） */
+    if (waveSpawned >= lv->zombieBudget &&
+        count_active_zombies(g) == 0 &&
+        g->zombiesKilled < lv->zombieBudget + 1) {
         spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
-        spawned++;   /* 標記 Boss 已生成 */
     }
 
     /* --- 7. 關卡完成判定 --- */
