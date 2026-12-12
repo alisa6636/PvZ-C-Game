@@ -174,6 +174,58 @@ int main(void) {
     for (int f = 0; f < 400; f++) update_playing(&g);
     CHECK(!nut->active, "堅果被 3 隻殭屍啃完");
 
+    /* 7. plant_cost 造價查詢 */
+    CHECK(plant_cost(PLANT_SUNFLOWER) == 50,  "plant_cost: 向日葵=50");
+    CHECK(plant_cost(PLANT_PEA_SHOOTER) == 100, "plant_cost: 豌豆射手=100");
+    CHECK(plant_cost(PLANT_WALL_NUT) == 50,   "plant_cost: 堅果=50");
+    CHECK(plant_cost(PLANT_CHERRY_BOMB) == 150, "plant_cost: 櫻桃炸彈=150");
+    CHECK(plant_cost(PLANT_NONE) == -1,       "plant_cost: 無效植物回傳 -1");
+
+    /* 8. 波次生成數量由 frameCount 推算（第 1 關：每 300 幀一隻） */
+    load_level(&g, 1);
+    for (int f = 0; f < 900; f++) update_playing(&g);
+    int waveCount = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
+    CHECK(waveCount == 3, "900 幀後恰好生成 3 隻（第 300/600/900 幀各一隻）");
+
+    /* 9. 旗幟殭屍：波次中間出現（第 1 關預算 10 → 第 5 隻為旗幟） */
+    load_level(&g, 1);
+    for (int f = 0; f < 1500; f++) update_playing(&g);
+    bool hasFlag = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
+    CHECK(hasFlag, "第 1 關：波次中間出現旗幟殭屍");
+
+    /* 10. 旗幟殭屍修正驗證：第 2 關預算 15（舊版 ==50 永遠觸發不了） */
+    load_level(&g, 2);
+    for (int f = 0; f < 1750; f++) update_playing(&g);
+    hasFlag = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
+    CHECK(hasFlag, "第 2 關：預算 15 也能出現旗幟殭屍（修正驗證）");
+
+    /* 11. Boss 生成與過關判定 */
+    load_level(&g, 1);
+    for (int f = 0; f < 3000; f++) update_playing(&g);   /* 10 隻全生成（每 300 幀一隻） */
+    int alive = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
+    CHECK(alive == 10, "3000 幀後 10 隻殭屍全部生成");
+
+    /* 手動擊殺全部 10 隻（模擬玩家全滅）→ 下一幀應生成 Boss */
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
+    update_playing(&g);
+    int bossCount = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) bossCount++;
+    CHECK(bossCount == 1, "波次清空後 Boss 生成");
+
+    /* 擊殺 Boss → 應判定過關 */
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
+    update_playing(&g);
+    CHECK(g.state == STATE_LEVEL_CLEAR, "擊殺 Boss 後判定過關");
+
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
     return failures == 0 ? 0 : 1;
