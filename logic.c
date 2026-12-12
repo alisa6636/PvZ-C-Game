@@ -207,9 +207,20 @@ bool collect_sun_at(Game *g, int x, int y) {
     return false;
 }
 
+/* 暫停/繼續：在 PLAYING 與 PAUSED 之間切換
+ * update_playing 在非 PLAYING 狀態會直接 return，所以暫停即凍結遊戲 */
+void toggle_pause(Game *g) {
+    if (g->state == STATE_PLAYING) {
+        g->state = STATE_PAUSED;
+    } else if (g->state == STATE_PAUSED) {
+        g->state = STATE_PLAYING;
+    }
+}
+
 /* ===== 殭屍生成 ===== */
 
 void spawn_zombie(Game *g, ZombieType t, int row) {
+    if (row < 0 || row >= ROWS) return;   /* 防御：無效列直接忽略 */
     int idx = find_inactive_zombie(g);
     if (idx < 0) return;
 
@@ -448,6 +459,10 @@ void update_playing(Game *g) {
     for (int i = 0; i < MAX_SUN; i++) {
         Sun *s = &g->suns[i];
         if (!s->active) continue;
+        /* 天上掉下來的陽光：慢慢往下掉，落地後停住等玩家收集 */
+        if (s->fromSky && s->y < (float)(ROWS * CELL_H - 30)) {
+            s->y += 1.5f;
+        }
         if (s->lifetime > 0) s->lifetime--;
         else s->active = false;
     }
