@@ -36,7 +36,8 @@ typedef enum {
     STATE_PLAYING,       /* 遊戲中 */
     STATE_PAUSED,        /* 暫停 */
     STATE_LEVEL_CLEAR,   /* 過關 */
-    STATE_GAME_OVER      /* 失敗 */
+    STATE_GAME_OVER,     /* 失敗 */
+    STATE_GAME_CLEAR     /* 全破（五關全過） */
 } GameState;
 
 /* ===== 植物 ===== */
@@ -143,6 +144,8 @@ void update_playing(Game *g);
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
 bool check_level_clear(Game *g);
+bool next_level(Game *g);          /* 進入下一關（回傳是否成功） */
+bool collect_sun_at(Game *g, int x, int y);  /* 收集陽光 */
 
 /* art-audio 分支：SDL2 渲染與音效（僅 USE_SDL 時編譯） */
 #ifdef USE_SDL

@@ -3,6 +3,7 @@
  * 純 C 實作，不依賴 SDL2，可獨立編譯測試
  * 負責：主更新迴圈、殭屍移動、碰撞、波次生成、5 關流程
  */
+#define _CRT_SECURE_NO_WARNINGS
 #include "game.h"
 #include <string.h>
 #include <stdlib.h>
@@ -183,6 +184,7 @@ void place_plant(Game *g, PlantType t, int row, int col) {
             break;
         case PLANT_CHERRY_BOMB:
             p->hp = p->maxHp = 1;   /* 爆炸後消失 */
+            p->cooldown = 60;       /* 引信：60 幀（1 秒）後爆炸 */
             break;
     }
     p->cost = cost;
@@ -302,7 +304,7 @@ void update_playing(Game *g) {
                         Projectile *pr = &g->projectiles[pi];
                         pr->active = true;
                         pr->row = p->row;
-                        pr->x = p->col * CELL_W + CELL_W;
+                        pr->x = (float)(p->col * CELL_W + CELL_W);
                         pr->y = p->row * CELL_H + CELL_H / 2.0f;
                         pr->speed = 5.0f;
                         pr->damage = 20;
@@ -312,8 +314,38 @@ void update_playing(Game *g) {
             }
         }
         else if (p->type == PLANT_CHERRY_BOMB) {
-            /* 櫻桃炸彈：放置後短延遲爆炸（此處簡化：立即對 surrounds 範圍傷害） */
-            /* 實際爆炸邏輯在 logic 進階版實作，先標記 */
+            /* 櫻桃炸彈：引信倒數，歸零後 3x3 範圍爆炸 */
+            if (p->cooldown > 0) {
+                p->cooldown--;
+            } else {
+                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 1800 傷害 */
+                int minRow = p->row - 1, maxRow = p->row + 1;
+                int minCol = p->col - 1, maxCol = p->col + 1;
+                float minX = (float)(minCol * CELL_W);
+                float maxX = (float)((maxCol + 1) * CELL_W);
+
+                for (int j = 0; j < MAX_ZOMBIES; j++) {
+                    Zombie *z = &g->zombies[j];
+                    if (!z->active) continue;
+                    if (z->row < minRow || z->row > maxRow) continue;
+                    if (z->x < minX || z->x > maxX) continue;
+
+                    /* 範圍傷害：先扣防具再扣血 */
+                    int dmg = 1800;
+                    if (z->armorHp > 0) {
+                        z->armorHp -= dmg;
+                        if (z->armorHp < 0) { z->hp += z->armorHp; z->armorHp = 0; }
+                    } else {
+                        z->hp -= dmg;
+                    }
+                    if (z->hp <= 0) {
+                        z->active = false;
+                        g->zombiesKilled++;
+                    }
+                }
+                /* 炸彈自身消失 */
+                p->active = false;
+            }
         }
     }
 
@@ -461,5 +493,17 @@ bool check_level_clear(Game *g) {
     /* Boss 是否已出現過：用 zombiesKilled 是否 >= budget+1 判斷 */
     if (g->zombiesKilled < lv->zombieBudget + 1) return false;
 
+    return true;
+}
+
+bool next_level(Game *g) {
+    /* 最後一關破關 → 遊戲勝利 */
+    if (g->currentLevel >= MAX_LEVELS) {
+        g->state = STATE_GAME_CLEAR;
+        return false;
+    }
+
+    /* 載入下一關並回到遊戲中 */
+    load_level(g, g->currentLevel + 1);
     return true;
 }
