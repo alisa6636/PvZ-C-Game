@@ -1,0 +1,13 @@
+# OpenCode 工具設定（不進倉庫）
+opencode.json
+
+# 編譯輸出
+*.obj
+*.exe
+*.pdb
+build/
+
+# 編輯器/系統暫存
+.vs/
+Thumbs.db
+.DS_Store
