@@ -1,0 +1,100 @@
+# 專案指引（AGENTS.md）
+
+> 這個檔案會被 OpenCode / AI 編程助手**自動讀取**。
+> 任何組員 clone 倉庫後，自己的 OpenCode 都會載入這裡的內容，立刻進入狀況。
+> 有新的約定、進度、注意事項，**請直接更新這個檔並 commit**，全組共享。
+
+---
+
+## 1. 專案目標
+
+用 **C 語言 + SDL2** 做一個「植物大戰殭屍」（Plants vs. Zombies）遊戲。
+
+- **5 個關卡**，每關最後有一只 **Boss**。
+- 圖形/音效：SDL2（搭配 SDL2_ttf、SDL2_mixer）。
+- 整合開發環境：Visual Studio 2022（或更新版）。
+- 程式語言：**純 C**（C99 或更高）。
+
+## 2. 倉庫與分支
+
+- GitHub 倉庫：`https://github.com/alisa6636/PvZ-C-Game`
+- 主分支：`main`（**只接受 Pull Request 合併**，不直接 push）。
+- 四個功能分支（一人一條，**開工先切到自己的分支**）：
+
+| 分支 | 負責內容 | 主要檔案 |
+|---|---|---|
+| `feature/objects` | 物件設計：植物/殭屍/投射物/陽光的資料與初始化 | `objects.c` |
+| `feature/logic` | 遊戲邏輯：主迴圈、碰撞、波次、5 關流程 | `logic.c` |
+| `feature/art-audio` | 美術與音效：SDL2 渲染、圖片、聲音 | `render.c`、`audio.c` |
+| `feature/story` | 劇情：故事腳本、對話、關卡名稱 | `story.c` |
+
+**共用檔案**：`game.h`（所有結構與函式宣告的「設計圖」）。改 `game.h` 要特別小心，因為全組都依賴它——改動前先在分支上討論。
+
+## 3. 開發順序
+
+1. **objects** 先做（其他分支的地基）。
+2. **logic** 與 **art-audio** 可平行開發。
+3. **story** 最後做（需要前面的系統都定位後）。
+
+## 4. 編譯與測試
+
+### 純 C 邏輯測試（不需要 SDL2）
+
+`logic.c` 和 `test_logic.c` 是純 C，不依賴 SDL2，可直接編譯驗證。
+
+在「**x64 Native Tools Command Prompt for VS**」裡：
+
+```bat
+cl /utf-8 /W3 test_logic.c logic.c /Fe:test_logic.exe
+test_logic.exe
+```
+
+> 一定要加 `/utf-8`，否則中文註解會報編碼警告。
+
+### 需要 SDL2 的部分（art-audio 分支）
+
+`game.h` 用 `USE_SDL` 巨集隔開 SDL 依賴：
+- **沒有**定義 `USE_SDL` 時：純 C 可編譯（logic / objects / story 分支）。
+- **定義** `USE_SDL` 時：才引入 `<SDL2/SDL.h>`（art-audio 分支）。
+
+所以寫邏輯/物件/劇情時，**不要**直接 `#include <SDL2/SDL.h>`，保持純 C 可獨立編譯。
+
+## 5. 程式碼約定
+
+- 檔名、函式、變數用**英文小寫 + 底線**（如 `update_playing`、`zombieBudget`）。
+- 結構體欄位用**駝峰式**（如 `maxHp`、`armorHp`）。
+- 列舉值用**全大寫 + 底線**（如 `STATE_PLAYING`、`PLANT_SUNFLOWER`）。
+- 每個函式前寫**簡短註解**說明用途。
+- Magic number（魔法數字）盡量用 `game.h` 的常數（如 `ROWS`、`COLS`、`CELL_W`）。
+- 指標要檢查 `NULL`；陣列索引不要越界。
+
+## 6. 協作規則（重要）
+
+1. **開工**：先 `git checkout 自己的分支` → `git pull`。
+2. **寫程式**：只改自己分支的檔案；要動 `game.h` 或別人分支的檔案，先討論。
+3. **提交**：`git add .` → `git commit -m "簡短說明"` → `git push`。
+4. **完成一個功能**：開 **Pull Request** 合併進 `main`，由統合者審查。
+5. **衝突處理**：誰開 PR 誰負責解決衝突。
+6. **commit 訊息**：用「動詞開頭、講清楚做了什麼」，例如
+   `feat(logic): 新增櫻桃炸彈爆炸邏輯`、`fix(art): 修正殭屍圖片偏移`。
+
+## 7. 目前進度（2026-12）
+
+- ✅ `game.h` v1：棋盤/植物/殭屍/投射物/陽光/關卡 結構定義。
+- ✅ `feature/logic`：核心邏輯完成並通過測試——
+  - 植物系統（種植、扣陽光、冷卻）
+  - 殭屍系統（生成、移動、啃食）
+  - 戰鬥（豌豆飛行、碰撞、扣血、防具）
+  - 波次生成、Boss 出現、5 關流程
+  - 櫻桃炸彈 3x3 爆炸、`next_level` 關卡推進、全破狀態
+- ⏳ `feature/objects`：待開始（`objects.c`）。
+- ⏳ `feature/art-audio`：待開始（需先裝 SDL2）。
+- ⏳ `feature/story`：等待劇情腳本。
+
+## 8. 給 AI 助手（OpenCode）的提示
+
+- 回答請用**繁體中文（台灣用語）**。
+- 使用者是**初學者**，請給**逐步、清楚**的說明，不要只丟程式碼。
+- 改程式前先看 `game.h` 的現有結構，**沿用**既有的命名與風格。
+- 每次完成一個小功能，**主動建議 commit + push**。
+- 不確定需求時**先問**，不要擅自大改。
