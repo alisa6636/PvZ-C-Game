@@ -58,6 +58,34 @@ int main(void) {
     printf("目前陽光: %d\n", g.sun);
     printf("遊戲狀態: %d (0=選單,2=遊戲中,4=過關,5=失敗)\n", g.state);
 
+    /* 測試關卡推進 next_level */
+    printf("\n=== 關卡推進測試 ===\n");
+    int before = g.currentLevel;
+    bool ok = next_level(&g);
+    printf("next_level(): 回傳=%s, 關卡 %d → %d\n",
+           ok ? "true" : "false", before, g.currentLevel);
+    printf("新關卡: %s\n", g.levels[g.currentLevel - 1].name);
+    printf("新關卡陽光=%d, 擊殺數=%d, 狀態=%d\n", g.sun, g.zombiesKilled, g.state);
+
+    /* 測試櫻桃炸彈爆炸 */
+    printf("\n=== 櫻桃炸彈測試 ===\n");
+    g.sun = 500;
+    /* 在 (3,2) 種櫻桃炸彈 */
+    place_plant(&g, PLANT_CHERRY_BOMB, 3, 2);
+    /* 在炸彈旁生成一隻普通殭屍（同列、爆炸範圍內但不啃到炸彈） */
+    spawn_zombie(&g, ZOMBIE_NORMAL, 3);
+    g.zombies[0].x = 3 * CELL_W + 20;   /* 第 3 欄：在 3x3 爆炸範圍內，但不在炸彈格子(第2欄) */
+    int zBefore = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zBefore++;
+    printf("爆炸前: 存活殭屍=%d\n", zBefore);
+    /* 跑 70 幀（引信 60 幀 + 緩衝） */
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    int zAfter = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zAfter++;
+    printf("爆炸後: 存活殭屍=%d, 擊殺數=%d\n", zAfter, g.zombiesKilled);
+    printf("  → 櫻桃炸彈 3x3 範圍傷害 1800，普通殭屍(200hp)應被秒殺 %s\n",
+           (zAfter < zBefore ? "✓" : "✗"));
+
     printf("\n=== 測試完成 ===\n");
     return 0;
 }
