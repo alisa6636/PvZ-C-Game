@@ -136,6 +136,44 @@ int main(void) {
     toggle_pause(&g);
     CHECK(g.state == STATE_PLAYING, "toggle_pause: PAUSED → PLAYING");
 
+    /* 5. 關卡選擇 select_level */
+    load_level(&g, 1);
+    CHECK(select_level(&g, 3), "select_level(3) 成功");
+    CHECK(g.currentLevel == 3, "選擇後 currentLevel=3");
+    CHECK(g.state == STATE_PLAYING, "選擇後進入遊戲中");
+    int lvBefore = g.currentLevel;
+    CHECK(!select_level(&g, 0), "select_level(0) 被拒絕");
+    CHECK(!select_level(&g, MAX_LEVELS + 1), "select_level(6) 被拒絕");
+    CHECK(g.currentLevel == lvBefore, "無效選擇不改變目前關卡");
+
+    /* 6. 多隻殭屍啃食同一棵植物 */
+    load_level(&g, 1);
+    g.sun = 500;
+    place_plant(&g, PLANT_WALL_NUT, 0, 4);   /* 第 0 列、第 4 欄種堅果 */
+    Plant *nut = NULL;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].type == PLANT_WALL_NUT)
+            nut = &g.plants[i];
+    CHECK(nut != NULL && nut->hp == 1000, "堅果種植成功（HP=1000）");
+
+    /* 生成 3 隻一般殭屍，全部放在堅果格子內（每幀各扣 1 血） */
+    for (int k = 0; k < 3; k++) spawn_zombie(&g, ZOMBIE_NORMAL, 0);
+    Zombie *zs[3];
+    int found = 0;
+    for (int i = 0; i < MAX_ZOMBIES && found < 3; i++)
+        if (g.zombies[i].active) zs[found++] = &g.zombies[i];
+    CHECK(found == 3, "3 隻殭屍生成成功");
+    for (int k = 0; k < 3; k++) zs[k]->x = 4 * CELL_W + 40;  /* 堅果格子內 */
+
+    update_playing(&g);   /* 跑 1 幀 */
+    CHECK(nut->hp == 997, "3 隻一起啃：HP 1000→997（各扣 1）");
+    CHECK(zs[0]->eating && zs[1]->eating && zs[2]->eating,
+          "3 隻殭屍都處於啃食狀態");
+
+    /* 再跑 400 幀：1000/3 ≈ 334 幀後堅果應被啃完 */
+    for (int f = 0; f < 400; f++) update_playing(&g);
+    CHECK(!nut->active, "堅果被 3 隻殭屍啃完");
+
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
     return failures == 0 ? 0 : 1;
