@@ -6,8 +6,13 @@
 #ifndef GAME_H
 #define GAME_H
 
-#include <SDL2/SDL.h>
 #include <stdbool.h>
+
+/* SDL 依賴：只有渲染/音效分支才需要定義 USE_SDL
+ * logic / objects / story 分支 pure C 即可編譯 */
+#ifdef USE_SDL
+#include <SDL2/SDL.h>
+#endif
 
 /* ===== 棋盤與全域常數 ===== */
 #define COLS            9        /* 棋盤欄數 */
@@ -31,7 +36,8 @@ typedef enum {
     STATE_PLAYING,       /* 遊戲中 */
     STATE_PAUSED,        /* 暫停 */
     STATE_LEVEL_CLEAR,   /* 過關 */
-    STATE_GAME_OVER      /* 失敗 */
+    STATE_GAME_OVER,     /* 失敗 */
+    STATE_GAME_CLEAR     /* 全破（五關全過） */
 } GameState;
 
 /* ===== 植物 ===== */
@@ -121,7 +127,7 @@ typedef struct {
     Projectile projectiles[MAX_PROJECTILES];
     Sun       suns[MAX_SUN];
     Level     levels[MAX_LEVELS];
-    Uint32    frameCount;                /* 已執行影格數 */
+    unsigned int frameCount;              /* 已執行影格數 */
 } Game;
 
 /* ===== 函式宣告（依分支實作） ===== */
@@ -132,15 +138,27 @@ void load_level(Game *g, int levelId);
 const char *plant_name(PlantType t);
 const char *zombie_name(ZombieType t);
 
+/* objects 分支：資料表查詢（供 logic / art-audio 分支取用物件屬性）
+ * 回傳內建模板指標，呼叫端唯讀使用；無效類型回傳 NULL */
+const Plant  *plant_template(PlantType t);
+const Zombie *zombie_template(ZombieType t);
+
 /* logic 分支：遊戲邏輯 */
 void game_loop(Game *g);
 void update_playing(Game *g);
+int  plant_cost(PlantType t);           /* 取得植物造價（無效回傳 -1） */
+void toggle_pause(Game *g);            /* 暫停/繼續（PLAYING <-> PAUSED） */
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
 bool check_level_clear(Game *g);
+bool next_level(Game *g);          /* 進入下一關（回傳是否成功） */
+bool select_level(Game *g, int levelId); /* 關卡選擇：直接跳到指定關卡 */
+bool collect_sun_at(Game *g, int x, int y);  /* 收集陽光 */
 
-/* art-audio 分支：SDL2 渲染與音效 */
+/* art-audio 分支：SDL2 渲染與音效（僅 USE_SDL 時編譯） */
+#ifdef USE_SDL
 void render(Game *g, SDL_Renderer *ren);
+#endif
 bool audio_init(void);
 void play_sound(const char *name);
 
