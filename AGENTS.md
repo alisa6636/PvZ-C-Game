@@ -87,7 +87,13 @@ test_logic.exe
   - 戰鬥（豌豆飛行、碰撞、扣血、防具）
   - 波次生成、Boss 出現、5 關流程
   - 櫻桃炸彈 3x3 爆炸、`next_level` 關卡推進、全破狀態
-- ⏳ `feature/objects`：待開始（`objects.c`）。
+- ✅ `feature/objects`：完成並通過測試（`objects.c`）——
+  - 植物資料表（4 種：血量、行動冷卻、陽光造價）
+  - 殭屍資料表（5 種：血量、防具、速度、啃食傷害）
+  - 5 關關卡設定（殭屍預算、生成間隔、Boss 血量、可用植物）
+  - `game_init` / `load_level` / `plant_name` / `zombie_name`
+  - 新增 `plant_template` / `zombie_template` 查詢函式（`game.h` 已同步宣告，供 logic / art-audio 取用物件屬性）
+  - ⚠️ 整合注意：`feature/logic` 的 `logic.c` 內有**暫時的** `game_init` / `load_level` / `plant_name` / `zombie_name` 實作，合併時須刪除，改用 `objects.c` 的版本
 - ⏳ `feature/art-audio`：待開始（需先裝 SDL2）。
 - ⏳ `feature/story`：等待劇情腳本。
 
