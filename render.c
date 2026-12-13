@@ -314,7 +314,9 @@ static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
 /* Draw one zombie with walking / eating animation. */
 static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
     if (!z || !z->active) return;
-    int baseX = (int)z->x;
+    /* 殭屍存的是棋盤本地座標，繪製時要補上棋盤 X 偏移，
+     * 才與植物（同樣加 BOARD_X 繪製）對齊 */
+    int baseX = (int)z->x + BOARD_X;
     int baseY = BOARD_Y + z->row * CELL_H;
     int cx = baseX + CELL_W / 2;
     int cy = baseY + CELL_H / 2;
@@ -386,7 +388,7 @@ static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         const Projectile *p = &g->projectiles[i];
         if (!p->active) continue;
-        int x = (int)p->x;
+        int x = (int)p->x + BOARD_X;   /* 補上棋盤 X 偏移，與植物/殭屍同一座標系 */
         int y = (int)p->y + BOARD_Y;   /* 補上棋盤 Y 偏移，子彈才與植物/殭屍同一列 */
         draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
         draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
@@ -400,8 +402,10 @@ static void draw_suns(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_SUN; i++) {
         const Sun *s = &g->suns[i];
         if (!s->active) continue;
-        int x = (int)s->x;
-        int y = (int)s->y;
+        /* 陽光存的是棋盤本地座標，繪製時要補上棋盤偏移，
+         * 否則會畫到 HUD 區／偏離植物位置 */
+        int x = (int)s->x + BOARD_X;
+        int y = (int)s->y + BOARD_Y;
         int pulse = (int)(sinf((g->frameCount + i * 7) * 0.1f) * 2.0f);
         /* rays */
         for (int r = 0; r < 8; r++) {

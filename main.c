@@ -91,8 +91,9 @@ static void handle_left_click(Game *g, int mx, int my) {
     debug_log("click: state=%d mx=%d my=%d selected=%d sun=%d",
               (int)g->state, mx, my, g->selectedPlant, g->sun);
 
-    /* 1. 先檢查是否點到陽光（收陽光優先） */
-    if (collect_sun_at(g, mx, my)) {
+    /* 1. 先檢查是否點到陽光（收陽光優先）
+     * 陽光存的是棋盤本地座標，滑鼠的視窗座標要先減掉棋盤偏移 */
+    if (collect_sun_at(g, mx - BOARD_X, my - BOARD_Y)) {
         debug_log("  -> collected sun");
         play_sound("sun");
         return;
