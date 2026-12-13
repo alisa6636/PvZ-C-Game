@@ -1,0 +1,627 @@
+/*
+ * render.c - Member C (art/audio)
+ * SDL2 rendering, sprites and animation.
+ */
+
+/* art-audio branch needs SDL declarations from game.h. */
+#define USE_SDL
+#include "game.h"
+
+#include <stdio.h>
+#include <math.h>
+#include <string.h>
+
+/* 中文文字需要 SDL2_ttf（內建 5x7 點陣字型只支援 ASCII）。
+ * 有定義 USE_TTF 且系統有中文字型時，劇情對話以 TrueType 字型繪製；
+ * 否則退回內建點陣字型（中文會顯示成 '?'，不影響遊戲執行）。 */
+#ifdef USE_TTF
+#include <SDL2/SDL_ttf.h>
+#endif
+
+#define BOARD_X 40
+#define BOARD_Y 80
+#define PANEL_X (BOARD_X + COLS * CELL_W + 10)
+
+/* ===== SDL2_ttf 中文文字支援（可選） ===== */
+#ifdef USE_TTF
+static TTF_Font *g_ttfFont = NULL;
+
+/* 初始化 TTF：載入系統中文字型（標楷體/微軟正黑體）。
+ * 回傳 true 代表可用；失敗時 g_ttfFont 保持 NULL，draw_text 自動退回點陣字型。 */
+static bool ttf_init(void) {
+    if (g_ttfFont) return true;
+    if (TTF_Init() != 0) {
+        fprintf(stderr, "[render] TTF_Init failed: %s\n", TTF_GetError());
+        return false;
+    }
+    const char *candidates[] = {
+        "C:/Windows/Fonts/msjh.ttc",
+        "C:/Windows/Fonts/mingliu.ttc",
+        "C:/Windows/Fonts/msjhbd.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
+        NULL
+    };
+    for (int i = 0; candidates[i]; i++) {
+        g_ttfFont = TTF_OpenFont(candidates[i], 22);
+        if (g_ttfFont) break;
+    }
+    if (!g_ttfFont) {
+        fprintf(stderr, "[render] no CJK font found, text will use bitmap font\n");
+    }
+    return g_ttfFont != NULL;
+}
+
+/* 公開初始化函式：main.c 在建立視窗後呼叫一次。
+ * 回傳 true 代表中文文字可用（SDL2_ttf + 字型載入成功）。 */
+bool render_init(void) {
+#ifdef USE_TTF
+    return ttf_init();
+#else
+    return false;
+#endif
+}
+
+/* 以 TTF 繪製一行 UTF-8 文字；g_ttfFont 為 NULL 時直接返回（由呼叫端退回點陣字型）。
+ * 回傳實際繪製高度（像素），方便多行排版。 */
+static int draw_text_ttf(SDL_Renderer *ren, int x, int y, const char *text,
+                         int size, SDL_Color col) {
+    if (!g_ttfFont || !text) return 0;
+    SDL_Color c = { col.r, col.g, col.b, col.a };
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(g_ttfFont, text, c);
+    if (!surf) return 0;
+    SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, surf);
+    if (tex) {
+        SDL_Rect dst = { x, y, surf->w, surf->h };
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+        SDL_DestroyTexture(tex);
+    }
+    SDL_FreeSurface(surf);
+    return surf->h;
+}
+#endif /* USE_TTF */
+
+/* ---------- small 5x7 text renderer (no SDL_ttf dependency) ---------- */
+static const unsigned char FONT5X7[96][5] = {
+    {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
+    {0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},
+    {0x36,0x49,0x55,0x22,0x50},{0x00,0x05,0x03,0x00,0x00},{0x00,0x1C,0x22,0x41,0x00},
+    {0x00,0x41,0x22,0x1C,0x00},{0x14,0x08,0x3E,0x08,0x14},{0x08,0x08,0x3E,0x08,0x08},
+    {0x00,0x50,0x30,0x00,0x00},{0x08,0x08,0x08,0x08,0x08},{0x00,0x60,0x60,0x00,0x00},
+    {0x20,0x10,0x08,0x04,0x02},{0x3E,0x51,0x49,0x45,0x3E},{0x00,0x42,0x7F,0x40,0x00},
+    {0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4B,0x31},{0x18,0x14,0x12,0x7F,0x10},
+    {0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x30},{0x01,0x71,0x09,0x05,0x03},
+    {0x36,0x49,0x49,0x49,0x36},{0x06,0x49,0x49,0x29,0x1E},{0x00,0x36,0x36,0x00,0x00},
+    {0x00,0x56,0x36,0x00,0x00},{0x08,0x14,0x22,0x41,0x00},{0x14,0x14,0x14,0x14,0x14},
+    {0x00,0x41,0x22,0x14,0x08},{0x02,0x01,0x51,0x09,0x06},{0x32,0x49,0x79,0x41,0x3E},
+    {0x7E,0x11,0x11,0x11,0x7E},{0x7F,0x49,0x49,0x49,0x36},{0x3E,0x41,0x41,0x41,0x22},
+    {0x7F,0x41,0x41,0x22,0x1C},{0x7F,0x49,0x49,0x49,0x41},{0x7F,0x09,0x09,0x09,0x01},
+    {0x3E,0x41,0x49,0x49,0x7A},{0x7F,0x08,0x08,0x08,0x7F},{0x00,0x41,0x7F,0x41,0x00},
+    {0x20,0x40,0x41,0x3F,0x01},{0x7F,0x08,0x14,0x22,0x41},{0x7F,0x40,0x40,0x40,0x40},
+    {0x7F,0x02,0x0C,0x02,0x7F},{0x7F,0x04,0x08,0x10,0x7F},{0x3E,0x41,0x41,0x41,0x3E},
+    {0x7F,0x09,0x09,0x09,0x06},{0x3E,0x41,0x51,0x21,0x5E},{0x7F,0x09,0x19,0x29,0x46},
+    {0x46,0x49,0x49,0x49,0x31},{0x01,0x01,0x7F,0x01,0x01},{0x3F,0x40,0x40,0x40,0x3F},
+    {0x1F,0x20,0x40,0x20,0x1F},{0x3F,0x40,0x38,0x40,0x3F},{0x63,0x14,0x08,0x14,0x63},
+    {0x07,0x08,0x70,0x08,0x07},{0x61,0x51,0x49,0x45,0x43},{0x00,0x7F,0x41,0x41,0x00},
+    {0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},
+    {0x40,0x40,0x40,0x40,0x40},{0x00,0x01,0x02,0x04,0x00},{0x20,0x54,0x54,0x54,0x78},
+    {0x7F,0x48,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x20},{0x38,0x44,0x44,0x48,0x7F},
+    {0x38,0x54,0x54,0x54,0x18},{0x08,0x7E,0x09,0x01,0x02},{0x0C,0x52,0x52,0x52,0x3E},
+    {0x7F,0x08,0x04,0x04,0x78},{0x00,0x44,0x7D,0x40,0x00},{0x20,0x40,0x44,0x3D,0x00},
+    {0x7F,0x10,0x28,0x44,0x00},{0x00,0x41,0x7F,0x40,0x00},{0x7C,0x04,0x18,0x04,0x78},
+    {0x7C,0x08,0x04,0x04,0x78},{0x38,0x44,0x44,0x44,0x38},{0x7C,0x14,0x14,0x14,0x08},
+    {0x08,0x14,0x14,0x18,0x7C},{0x7C,0x08,0x04,0x04,0x08},{0x48,0x54,0x54,0x54,0x20},
+    {0x04,0x3F,0x44,0x40,0x20},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},
+    {0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x0C,0x50,0x50,0x50,0x3C},
+    {0x44,0x64,0x54,0x4C,0x44},{0x00,0x08,0x36,0x41,0x00},{0x00,0x00,0x7F,0x00,0x00},
+    {0x00,0x41,0x36,0x08,0x00},{0x10,0x08,0x08,0x10,0x08},{0x00,0x00,0x00,0x00,0x00}
+};
+
+/* Draw one 5x7 glyph scaled up. */
+static void draw_char(SDL_Renderer *ren, int x, int y, char c, int scale, SDL_Color col) {
+    if (c < 32 || c > 127) c = '?';
+    const unsigned char *glyph = FONT5X7[(int)c - 32];
+    SDL_SetRenderDrawColor(ren, col.r, col.g, col.b, col.a);
+    for (int colx = 0; colx < 5; colx++) {
+        for (int rowy = 0; rowy < 7; rowy++) {
+            if (glyph[colx] & (1 << rowy)) {
+                SDL_Rect px = {x + colx * scale, y + rowy * scale, scale, scale};
+                SDL_RenderFillRect(ren, &px);
+            }
+        }
+    }
+}
+
+/* Draw a text string using the built-in bitmap font. */
+static void draw_text(SDL_Renderer *ren, int x, int y, const char *text, int scale, SDL_Color col) {
+    if (!text) return;
+    int cx = x;
+    for (const char *p = text; *p; p++) {
+        if (*p == '\n') { y += (7 + 2) * scale; cx = x; continue; }
+        draw_char(ren, cx, y, *p, scale, col);
+        cx += (5 + 1) * scale;
+    }
+}
+
+/* Filled rectangle helper. */
+static void fill_rect(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
+    SDL_Rect r = {x, y, w, h};
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+    SDL_RenderFillRect(ren, &r);
+}
+
+/* Rectangle outline helper. */
+static void draw_rect(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
+    SDL_Rect r = {x, y, w, h};
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+    SDL_RenderDrawRect(ren, &r);
+}
+
+/* Filled circle helper. */
+static void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius, SDL_Color c) {
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a);
+    for (int dy = -radius; dy <= radius; dy++) {
+        int dxlim = (int)sqrtf((float)radius * radius - (float)dy * dy);
+        SDL_RenderDrawLine(ren, cx - dxlim, cy + dy, cx + dxlim, cy + dy);
+    }
+}
+
+/* Build an SDL_Color from RGBA bytes. */
+static SDL_Color color_rgba(Uint8 r, Uint8 g, Uint8 b, Uint8 a) {
+    SDL_Color c = {r, g, b, a};
+    return c;
+}
+
+/* Color used for each plant type. */
+static SDL_Color plant_color(PlantType t) {
+    switch (t) {
+        case PLANT_SUNFLOWER: return color_rgba(255, 220, 60, 255);
+        case PLANT_PEA_SHOOTER: return color_rgba(90, 220, 90, 255);
+        case PLANT_WALL_NUT: return color_rgba(170, 120, 70, 255);
+        case PLANT_CHERRY_BOMB: return color_rgba(220, 60, 70, 255);
+        default: return color_rgba(200, 200, 200, 255);
+    }
+}
+
+/* Color used for each zombie type. */
+static SDL_Color zombie_color(ZombieType t) {
+    switch (t) {
+        case ZOMBIE_NORMAL: return color_rgba(120, 170, 120, 255);
+        case ZOMBIE_FLAG: return color_rgba(200, 180, 120, 255);
+        case ZOMBIE_CONE: return color_rgba(230, 150, 70, 255);
+        case ZOMBIE_BUCKET: return color_rgba(170, 170, 200, 255);
+        case ZOMBIE_BOSS: return color_rgba(150, 80, 160, 255);
+        default: return color_rgba(120, 120, 120, 255);
+    }
+}
+
+/* Horizontal hp bar. */
+static void draw_health_bar(SDL_Renderer *ren, int x, int y, int w, int h, int hp, int maxHp) {
+    if (maxHp <= 0) maxHp = 1;
+    if (hp < 0) hp = 0;
+    if (hp > maxHp) hp = maxHp;
+    fill_rect(ren, x, y, w, h, color_rgba(40, 40, 40, 255));
+    int ww = (int)((float)w * ((float)hp / (float)maxHp));
+    fill_rect(ren, x, y, ww, h, color_rgba(80, 220, 90, 255));
+    draw_rect(ren, x, y, w, h, color_rgba(0, 0, 0, 255));
+}
+
+/* Draw the lawn grid and right-side panel. */
+static void draw_board(SDL_Renderer *ren, Uint32 frameCount) {
+    /* background */
+    fill_rect(ren, 0, 0, WINDOW_W, WINDOW_H, color_rgba(70, 130, 70, 255));
+    fill_rect(ren, 0, 0, WINDOW_W, BOARD_Y - 10, color_rgba(55, 100, 55, 255));
+
+    for (int r = 0; r < ROWS; r++) {
+        for (int c = 0; c < COLS; c++) {
+            SDL_Color cell = ((r + c) % 2 == 0) ? color_rgba(106, 170, 78, 255) : color_rgba(95, 156, 70, 255);
+            int x = BOARD_X + c * CELL_W;
+            int y = BOARD_Y + r * CELL_H;
+            fill_rect(ren, x, y, CELL_W, CELL_H, cell);
+            draw_rect(ren, x, y, CELL_W, CELL_H, color_rgba(50, 90, 45, 255));
+        }
+    }
+
+    /* right panel */
+    fill_rect(ren, PANEL_X, BOARD_Y, WINDOW_W - PANEL_X - 10, ROWS * CELL_H, color_rgba(60, 90, 60, 255));
+    draw_rect(ren, PANEL_X, BOARD_Y, WINDOW_W - PANEL_X - 10, ROWS * CELL_H, color_rgba(30, 50, 30, 255));
+
+    /* subtle animated highlight */
+    int pulse = (int)(sinf(frameCount * 0.05f) * 2.0f);
+    draw_rect(ren, BOARD_X - 2 + pulse, BOARD_Y - 2 + pulse, COLS * CELL_W + 4, ROWS * CELL_H + 4, color_rgba(230, 240, 180, 120));
+}
+
+/* Display name of each plant. */
+static const char *plant_label(PlantType t) {
+    switch (t) {
+        case PLANT_SUNFLOWER: return "Sunflower";
+        case PLANT_PEA_SHOOTER: return "Pea";
+        case PLANT_WALL_NUT: return "WallNut";
+        case PLANT_CHERRY_BOMB: return "Cherry";
+        default: return "Plant";
+    }
+}
+
+/* Display name of each zombie. */
+static const char *zombie_label(ZombieType t) {
+    switch (t) {
+        case ZOMBIE_NORMAL: return "Zombie";
+        case ZOMBIE_FLAG: return "Flag";
+        case ZOMBIE_CONE: return "Cone";
+        case ZOMBIE_BUCKET: return "Bucket";
+        case ZOMBIE_BOSS: return "BOSS";
+        default: return "Zombie";
+    }
+}
+
+/* Draw one plant with a simple idle animation. */
+static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
+    if (!p || !p->active) return;
+    int baseX = BOARD_X + p->col * CELL_W;
+    int baseY = BOARD_Y + p->row * CELL_H;
+    int cx = baseX + CELL_W / 2;
+    int cy = baseY + CELL_H / 2;
+    int bob = (int)(sinf((frameCount + p->animFrame * 5) * 0.12f) * 3.0f);
+    SDL_Color c = plant_color(p->type);
+
+    /* shadow */
+    fill_rect(ren, cx - 18, baseY + CELL_H - 18, 36, 8, color_rgba(0, 0, 0, 60));
+
+    switch (p->type) {
+        case PLANT_SUNFLOWER:
+            /* petals */
+            for (int i = 0; i < 8; i++) {
+                float a = (float)i * 0.785398f + frameCount * 0.01f;
+                int px = cx + (int)(cosf(a) * 14);
+                int py = cy - 8 + bob + (int)(sinf(a) * 14);
+                draw_circle(ren, px, py, 7, color_rgba(255, 235, 90, 255));
+            }
+            draw_circle(ren, cx, cy - 8 + bob, 12, color_rgba(130, 80, 30, 255));
+            fill_rect(ren, cx - 3, cy + 2 + bob, 6, 28 - bob, color_rgba(60, 160, 60, 255));
+            break;
+        case PLANT_PEA_SHOOTER: {
+            int recoil = ((p->animFrame % 20) < 4) ? -3 : 0;
+            fill_rect(ren, cx - 4, cy + bob, 8, 26 - bob, color_rgba(60, 160, 60, 255));
+            draw_circle(ren, cx, cy - 6 + bob, 14, c);
+            fill_rect(ren, cx + 8 + recoil, cy - 12 + bob, 18, 12, color_rgba(70, 190, 70, 255));
+            draw_circle(ren, cx + 28 + recoil, cy - 6 + bob, 7, color_rgba(90, 240, 90, 255));
+            draw_circle(ren, cx - 5, cy - 10 + bob, 3, color_rgba(20, 40, 20, 255));
+            break;
+        }
+        case PLANT_WALL_NUT:
+            draw_circle(ren, cx, cy + bob / 2, 24, c);
+            draw_circle(ren, cx, cy + bob / 2, 20, color_rgba(190, 140, 90, 255));
+            draw_rect(ren, cx - 10, cy - 2 + bob / 2, 6, 3, color_rgba(60, 35, 20, 255));
+            draw_rect(ren, cx + 4, cy - 2 + bob / 2, 6, 3, color_rgba(60, 35, 20, 255));
+            draw_rect(ren, cx - 4, cy + 8 + bob / 2, 8, 3, color_rgba(60, 35, 20, 255));
+            break;
+        case PLANT_CHERRY_BOMB: {
+            int flash = ((frameCount / 10) % 2 == 0) ? 30 : 0;
+            fill_rect(ren, cx - 2, cy - 28 + bob, 4, 12, color_rgba(80, 160, 60, 255));
+            draw_circle(ren, cx - 10, cy + bob, 14, color_rgba(220 + flash > 255 ? 255 : 220 + flash, 50, 60, 255));
+            draw_circle(ren, cx + 12, cy + 4 + bob, 14, color_rgba(200 + flash > 255 ? 255 : 200 + flash, 45, 55, 255));
+            draw_circle(ren, cx - 14, cy - 4 + bob, 4, color_rgba(255, 180, 180, 255));
+            break;
+        }
+        default:
+            fill_rect(ren, cx - 15, cy - 15 + bob, 30, 30, c);
+            break;
+    }
+
+    /* hp bar */
+    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
+}
+
+/* Draw one zombie with walking / eating animation. */
+static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
+    if (!z || !z->active) return;
+    int baseX = (int)z->x;
+    int baseY = BOARD_Y + z->row * CELL_H;
+    int cx = baseX + CELL_W / 2;
+    int cy = baseY + CELL_H / 2;
+    int wobble = (int)(sinf((frameCount + z->animFrame * 3) * 0.15f) * 3.0f);
+    int step = z->eating ? (int)(sinf(frameCount * 0.4f) * 4.0f) : (int)(sinf(frameCount * 0.1f) * 2.0f);
+    SDL_Color c = zombie_color(z->type);
+
+    /* shadow */
+    fill_rect(ren, cx - 20, baseY + CELL_H - 16, 40, 8, color_rgba(0, 0, 0, 60));
+
+    /* body */
+    fill_rect(ren, cx - 12, cy - 10 + wobble, 24, 34, c);
+    /* legs */
+    fill_rect(ren, cx - 10, cy + 22 + wobble, 8, 18 + step, color_rgba(70, 80, 90, 255));
+    fill_rect(ren, cx + 2, cy + 22 + wobble, 8, 18 - step, color_rgba(70, 80, 90, 255));
+    /* arms */
+    fill_rect(ren, cx - 26 + (z->eating ? step : 0), cy - 4 + wobble, 14, 6, color_rgba(100, 140, 100, 255));
+    fill_rect(ren, cx + 12 - (z->eating ? step : 0), cy - 2 + wobble, 14, 6, color_rgba(100, 140, 100, 255));
+    /* head */
+    draw_circle(ren, cx, cy - 24 + wobble, 14, color_rgba(140, 185, 140, 255));
+    /* eyes */
+    fill_rect(ren, cx - 8, cy - 28 + wobble, 4, 4, color_rgba(255, 255, 255, 255));
+    fill_rect(ren, cx + 3, cy - 28 + wobble, 4, 4, color_rgba(255, 255, 255, 255));
+    fill_rect(ren, cx - 7, cy - 27 + wobble, 2, 2, color_rgba(30, 20, 20, 255));
+    fill_rect(ren, cx + 4, cy - 27 + wobble, 2, 2, color_rgba(30, 20, 20, 255));
+    /* mouth */
+    fill_rect(ren, cx - 6, cy - 18 + wobble, 12, 3, color_rgba(60, 30, 30, 255));
+
+    /* accessories */
+    if (z->type == ZOMBIE_FLAG) {
+        fill_rect(ren, cx + 22, cy - 48 + wobble, 3, 40, color_rgba(180, 180, 180, 255));
+        fill_rect(ren, cx + 25, cy - 48 + wobble, 18, 12, color_rgba(220, 60, 60, 255));
+    } else if (z->type == ZOMBIE_CONE) {
+        /* cone hat */
+        SDL_Color cone = color_rgba(235, 140, 40, 255);
+        for (int i = 0; i < 16; i++) {
+            int half = 14 - i;
+            if (half < 2) half = 2;
+            SDL_SetRenderDrawColor(ren, cone.r, cone.g, cone.b, 255);
+            SDL_RenderDrawLine(ren, cx - half, cy - 38 + wobble + i, cx + half, cy - 38 + wobble + i);
+        }
+        draw_rect(ren, cx - 14, cy - 24 + wobble, 28, 4, color_rgba(200, 110, 30, 255));
+    } else if (z->type == ZOMBIE_BUCKET) {
+        fill_rect(ren, cx - 14, cy - 44 + wobble, 28, 18, color_rgba(170, 175, 190, 255));
+        draw_rect(ren, cx - 14, cy - 44 + wobble, 28, 18, color_rgba(120, 125, 140, 255));
+        fill_rect(ren, cx - 16, cy - 30 + wobble, 32, 4, color_rgba(140, 145, 160, 255));
+    } else if (z->type == ZOMBIE_BOSS) {
+        /* crown / boss aura */
+        fill_rect(ren, cx - 18, cy - 50 + wobble, 36, 10, color_rgba(120, 60, 140, 255));
+        fill_rect(ren, cx - 16, cy - 58 + wobble, 6, 10, color_rgba(200, 180, 60, 255));
+        fill_rect(ren, cx - 3, cy - 62 + wobble, 6, 14, color_rgba(200, 180, 60, 255));
+        fill_rect(ren, cx + 10, cy - 58 + wobble, 6, 10, color_rgba(200, 180, 60, 255));
+        draw_rect(ren, cx - 30, cy - 52 + wobble, 60, 90, color_rgba(200, 120, 255, 80));
+    }
+
+    /* hp bars */
+    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
+    if (z->armorHp > 0) {
+        int armorMax = (z->type == ZOMBIE_BUCKET) ? 200 : (z->type == ZOMBIE_CONE ? 100 : z->armorHp);
+        if (armorMax < z->armorHp) armorMax = z->armorHp;
+        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax);
+        /* tint armor bar blueish by overdrawing */
+        fill_rect(ren, baseX + 9, baseY + 10, (int)((float)(CELL_W - 18) * ((float)z->armorHp / armorMax)), 2, color_rgba(120, 170, 255, 180));
+    }
+}
+
+/* Draw every active projectile (pea). */
+static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        const Projectile *p = &g->projectiles[i];
+        if (!p->active) continue;
+        int x = (int)p->x;
+        int y = (int)p->y;
+        draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
+        draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
+        /* trail */
+        fill_rect(ren, x - 16, y - 2, 8, 4, color_rgba(120, 220, 120, 120));
+    }
+}
+
+/* Draw every active sun with a pulsing glow. */
+static void draw_suns(SDL_Renderer *ren, const Game *g) {
+    for (int i = 0; i < MAX_SUN; i++) {
+        const Sun *s = &g->suns[i];
+        if (!s->active) continue;
+        int x = (int)s->x;
+        int y = (int)s->y;
+        int pulse = (int)(sinf((g->frameCount + i * 7) * 0.1f) * 2.0f);
+        /* rays */
+        for (int r = 0; r < 8; r++) {
+            float a = r * 0.785398f + g->frameCount * 0.02f;
+            int rx = x + (int)(cosf(a) * (16 + pulse));
+            int ry = y + (int)(sinf(a) * (16 + pulse));
+            SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
+            SDL_RenderDrawLine(ren, x, y, rx, ry);
+        }
+        draw_circle(ren, x, y, 12 + pulse, color_rgba(255, 225, 80, 255));
+        draw_circle(ren, x, y, 8 + pulse / 2, color_rgba(255, 245, 150, 255));
+    }
+}
+
+/* Draw one seed packet in the right panel. */
+static void draw_seed_packet(SDL_Renderer *ren, int x, int y, int w, int h, PlantType t, bool selected, int sunAmount) {
+    const int costs[] = {0, 50, 100, 50, 150};
+    int cost = (t >= 0 && t < PLANT_COUNT) ? costs[t] : 0;
+    bool affordable = sunAmount >= cost;
+    SDL_Color base = plant_color(t);
+    if (!affordable) { base.r /= 2; base.g /= 2; base.b /= 2; }
+    fill_rect(ren, x, y, w, h, color_rgba(45, 45, 50, 255));
+    fill_rect(ren, x + 3, y + 3, w - 6, h - 6, base);
+    if (selected) {
+        draw_rect(ren, x - 2, y - 2, w + 4, h + 4, color_rgba(255, 255, 120, 255));
+        draw_rect(ren, x - 1, y - 1, w + 2, h + 2, color_rgba(255, 255, 120, 255));
+    } else {
+        draw_rect(ren, x, y, w, h, color_rgba(20, 20, 20, 255));
+    }
+    draw_text(ren, x + 6, y + 8, plant_label(t), 1, color_rgba(20, 20, 20, 255));
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", cost);
+    draw_text(ren, x + 6, y + h - 16, buf, 1, color_rgba(20, 20, 20, 255));
+}
+
+/* Draw the top HUD and the seed packet panel. */
+static void draw_hud(SDL_Renderer *ren, const Game *g) {
+    char buf[128];
+
+    /* top bar */
+    fill_rect(ren, 0, 0, WINDOW_W, 70, color_rgba(45, 70, 45, 240));
+    draw_text(ren, 16, 10, "Plants vs Zombies (C/SDL2) - Member C", 2, color_rgba(240, 245, 220, 255));
+
+    /* sun counter */
+    fill_rect(ren, 16, 36, 120, 28, color_rgba(80, 70, 30, 255));
+    draw_circle(ren, 32, 50, 9, color_rgba(255, 225, 80, 255));
+    snprintf(buf, sizeof(buf), "Sun: %d", g->sun);
+    draw_text(ren, 48, 43, buf, 2, color_rgba(255, 245, 180, 255));
+
+    /* level / state */
+    snprintf(buf, sizeof(buf), "Lv %d  Kills %d", g->currentLevel, g->zombiesKilled);
+    draw_text(ren, 170, 43, buf, 2, color_rgba(230, 240, 220, 255));
+
+    const char *stateText = "PLAYING";
+    if (g->state == STATE_MENU) stateText = "MENU";
+    else if (g->state == STATE_STORY) stateText = "STORY";
+    else if (g->state == STATE_PAUSED) stateText = "PAUSED";
+    else if (g->state == STATE_LEVEL_CLEAR) stateText = "LEVEL CLEAR";
+    else if (g->state == STATE_GAME_OVER) stateText = "GAME OVER";
+    snprintf(buf, sizeof(buf), "State: %s", stateText);
+    draw_text(ren, 420, 43, buf, 2, color_rgba(255, 230, 140, 255));
+
+    /* seed packets */
+    int sx = PANEL_X;
+    int sy = BOARD_Y + 10;
+    draw_text(ren, sx, sy - 2, "Seeds", 2, color_rgba(240, 240, 220, 255));
+    sy += 22;
+    PlantType order[] = {PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB};
+    for (int i = 0; i < 4; i++) {
+        draw_seed_packet(ren, sx, sy + i * 60, 120, 50, order[i], g->selectedPlant == (int)order[i], g->sun);
+    }
+
+    /* controls hint */
+    draw_text(ren, PANEL_X, BOARD_Y + 280, "LClick place", 1, color_rgba(220, 230, 210, 255));
+    draw_text(ren, PANEL_X, BOARD_Y + 292, "RClick cancel", 1, color_rgba(220, 230, 210, 255));
+    draw_text(ren, PANEL_X, BOARD_Y + 304, "1-4 select seed", 1, color_rgba(220, 230, 210, 255));
+    draw_text(ren, PANEL_X, BOARD_Y + 316, "P pause", 1, color_rgba(220, 230, 210, 255));
+}
+
+/* Dim the screen and show a centered message box. */
+static void draw_overlay(SDL_Renderer *ren, const char *title, const char *line1, const char *line2) {
+    /* dim */
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    fill_rect(ren, 0, 0, WINDOW_W, WINDOW_H, color_rgba(0, 0, 0, 140));
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+
+    int boxW = 520;
+    int boxH = 180;
+    int x = (WINDOW_W - boxW) / 2;
+    int y = (WINDOW_H - boxH) / 2;
+    fill_rect(ren, x, y, boxW, boxH, color_rgba(35, 55, 35, 240));
+    draw_rect(ren, x, y, boxW, boxH, color_rgba(220, 230, 180, 255));
+    draw_rect(ren, x + 2, y + 2, boxW - 4, boxH - 4, color_rgba(120, 160, 100, 255));
+
+    draw_text(ren, x + 30, y + 28, title, 3, color_rgba(255, 245, 180, 255));
+    if (line1) draw_text(ren, x + 30, y + 86, line1, 2, color_rgba(235, 240, 225, 255));
+    if (line2) draw_text(ren, x + 30, y + 120, line2, 2, color_rgba(220, 235, 200, 255));
+}
+
+/* Draw a story dialogue box using the current story state.
+ * Shows speaker, current line, progress, and a boss banner when applicable.
+ * Uses SDL2_ttf when available so Chinese text renders correctly. */
+static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
+    const char *speaker = story_speaker();
+    const char *text    = story_text();
+    int idx   = story_line_index();
+    int count = story_line_count();
+    bool boss = story_is_boss_phase();
+
+    /* dim */
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    fill_rect(ren, 0, 0, WINDOW_W, WINDOW_H, color_rgba(0, 0, 0, 150));
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+
+    int boxW = 640;
+    int boxH = 200;
+    int x = (WINDOW_W - boxW) / 2;
+    int y = (WINDOW_H - boxH) / 2;
+
+    /* box colour: reddish for boss phase, green otherwise */
+    SDL_Color boxCol = boss ? color_rgba(70, 30, 40, 245)
+                            : color_rgba(35, 55, 35, 245);
+    SDL_Color edgeCol = boss ? color_rgba(240, 150, 150, 255)
+                             : color_rgba(220, 230, 180, 255);
+    fill_rect(ren, x, y, boxW, boxH, boxCol);
+    draw_rect(ren, x, y, boxW, boxH, edgeCol);
+    draw_rect(ren, x + 2, y + 2, boxW - 4, boxH - 4, edgeCol);
+
+#ifdef USE_TTF
+    if (g_ttfFont) {
+        /* title: level name or boss name */
+        char title[96];
+        if (boss) {
+            const char *bn = story_boss_name();
+            snprintf(title, sizeof(title), "BOSS: %s", bn ? bn : "???");
+        } else {
+            snprintf(title, sizeof(title), "Level %d", g->currentLevel);
+        }
+        draw_text_ttf(ren, x + 24, y + 16, title, 26,
+                      boss ? color_rgba(255, 170, 170, 255)
+                           : color_rgba(255, 245, 180, 255));
+
+        /* speaker */
+        if (speaker) {
+            draw_text_ttf(ren, x + 24, y + 56, speaker, 22,
+                          color_rgba(180, 220, 255, 255));
+        }
+        /* dialogue text */
+        if (text) {
+            draw_text_ttf(ren, x + 24, y + 92, text, 22,
+                          color_rgba(240, 245, 230, 255));
+        }
+        /* progress + hint */
+        char prog[64];
+        snprintf(prog, sizeof(prog), "%d / %d", idx + 1, count);
+        draw_text_ttf(ren, x + 24, y + boxH - 34, prog, 18,
+                      color_rgba(200, 210, 190, 255));
+        draw_text_ttf(ren, x + 150, y + boxH - 34, "Press SPACE to continue", 18,
+                      color_rgba(255, 230, 140, 255));
+        return;
+    }
+#endif
+
+    /* fallback: bitmap font (Chinese shows as '?') */
+    char title[64];
+    if (boss) {
+        const char *bn = story_boss_name();
+        snprintf(title, sizeof(title), "BOSS: %s", bn ? bn : "???");
+    } else {
+        snprintf(title, sizeof(title), "Level %d story", g->currentLevel);
+    }
+    draw_text(ren, x + 30, y + 24, title, 2, color_rgba(255, 245, 180, 255));
+    if (speaker) draw_text(ren, x + 30, y + 70, speaker, 2, color_rgba(180, 220, 255, 255));
+    if (text)    draw_text(ren, x + 30, y + 104, text, 2, color_rgba(240, 245, 230, 255));
+    char prog[64];
+    snprintf(prog, sizeof(prog), "%d / %d  SPACE to continue", idx + 1, count);
+    draw_text(ren, x + 30, y + boxH - 30, prog, 1, color_rgba(255, 230, 140, 255));
+}
+
+/* Draw one frame of the game. Called from the game loop. */
+void render(Game *g, SDL_Renderer *ren) {
+    if (!g || !ren) return;
+
+    draw_board(ren, g->frameCount);
+
+    /* plants */
+    for (int i = 0; i < MAX_PLANTS; i++) {
+        draw_plant(ren, &g->plants[i], g->frameCount);
+    }
+
+    /* projectiles */
+    draw_projectiles(ren, g);
+
+    /* zombies */
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        draw_zombie(ren, &g->zombies[i], g->frameCount);
+    }
+
+    /* suns */
+    draw_suns(ren, g);
+
+    /* HUD */
+    draw_hud(ren, g);
+
+    /* state overlays */
+    if (g->state == STATE_MENU) {
+        draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start", "Member C: art/audio ready");
+    } else if (g->state == STATE_STORY) {
+        draw_story_overlay(ren, g);
+    } else if (g->state == STATE_PAUSED) {
+        draw_overlay(ren, "Paused", "Press P to resume", "Take a breath.");
+    } else if (g->state == STATE_LEVEL_CLEAR) {
+        char line[64];
+        snprintf(line, sizeof(line), "Level %d cleared! Kills: %d", g->currentLevel, g->zombiesKilled);
+        draw_overlay(ren, "Level Clear", line, "Press ENTER for next level");
+    } else if (g->state == STATE_GAME_OVER) {
+        draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Press R to retry");
+    } else if (g->state == STATE_GAME_CLEAR) {
+        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Press R to play again");
+    }
+
+    SDL_RenderPresent(ren);
+}
