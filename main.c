@@ -146,6 +146,44 @@ static void handle_restart_key(Game *g, SDL_Keycode key) {
     }
 }
 
+/* 處理滑鼠左／右鍵：依目前狀態分派，讓「所有畫面」都能用滑鼠操作。
+ * 非遊戲中的狀態，左鍵等同按下對應的按鍵（選單=ENTER、劇情=SPACE、
+ * 過關=ENTER、失敗/全破=R），避免玩家誤以為「點不到」。 */
+static void handle_mouse_button(Game *g, Uint8 button, int mx, int my) {
+    switch (g->state) {
+        case STATE_MENU:
+            /* 左鍵＝開始遊戲（同 ENTER） */
+            if (button == SDL_BUTTON_LEFT) handle_menu_key(g, SDLK_RETURN);
+            break;
+        case STATE_STORY:
+            /* 左鍵＝推進劇情（同 SPACE） */
+            if (button == SDL_BUTTON_LEFT) handle_story_key(g, SDLK_SPACE);
+            break;
+        case STATE_PAUSED:
+            /* 左鍵＝繼續遊戲（同 P） */
+            if (button == SDL_BUTTON_LEFT) toggle_pause(g);
+            break;
+        case STATE_PLAYING:
+            if (button == SDL_BUTTON_LEFT) {
+                handle_left_click(g, mx, my);
+            } else if (button == SDL_BUTTON_RIGHT) {
+                handle_right_click(g);
+            }
+            break;
+        case STATE_LEVEL_CLEAR:
+            /* 左鍵＝進入下一關（同 ENTER） */
+            if (button == SDL_BUTTON_LEFT) handle_level_clear_key(g, SDLK_RETURN);
+            break;
+        case STATE_GAME_OVER:
+        case STATE_GAME_CLEAR:
+            /* 左鍵＝重新開始（同 R） */
+            if (button == SDL_BUTTON_LEFT) handle_restart_key(g, SDLK_r);
+            break;
+        default:
+            break;
+    }
+}
+
 /* 主迴圈：每幀處理輸入、更新邏輯、繪製 */
 static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
     bool running = true;
@@ -201,15 +239,11 @@ static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
                         break;
                 }
             }
-            if (e.type == SDL_MOUSEBUTTONDOWN && g->state == STATE_PLAYING) {
+            if (e.type == SDL_MOUSEBUTTONDOWN) {
                 /* 全螢幕時滑鼠座標是實體像素，先換算回邏輯座標 */
                 int lx = 0, ly = 0;
                 window_to_logical(win, e.button.x, e.button.y, &lx, &ly);
-                if (e.button.button == SDL_BUTTON_LEFT) {
-                    handle_left_click(g, lx, ly);
-                } else if (e.button.button == SDL_BUTTON_RIGHT) {
-                    handle_right_click(g);
-                }
+                handle_mouse_button(g, e.button.button, lx, ly);
             }
         }
 

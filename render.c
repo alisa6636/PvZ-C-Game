@@ -608,19 +608,19 @@ void render(Game *g, SDL_Renderer *ren) {
 
     /* state overlays */
     if (g->state == STATE_MENU) {
-        draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start", "Member C: art/audio ready");
+        draw_overlay(ren, "PVZ - Main Menu", "Click or press ENTER to start", "Member C: art/audio ready");
     } else if (g->state == STATE_STORY) {
         draw_story_overlay(ren, g);
     } else if (g->state == STATE_PAUSED) {
-        draw_overlay(ren, "Paused", "Press P to resume", "Take a breath.");
+        draw_overlay(ren, "Paused", "Click or press P to resume", "Take a breath.");
     } else if (g->state == STATE_LEVEL_CLEAR) {
         char line[64];
         snprintf(line, sizeof(line), "Level %d cleared! Kills: %d", g->currentLevel, g->zombiesKilled);
-        draw_overlay(ren, "Level Clear", line, "Press ENTER for next level");
+        draw_overlay(ren, "Level Clear", line, "Click or press ENTER for next level");
     } else if (g->state == STATE_GAME_OVER) {
-        draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Press R to retry");
+        draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Click or press R to retry");
     } else if (g->state == STATE_GAME_CLEAR) {
-        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Press R to play again");
+        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Click or press R to play again");
     }
 
     SDL_RenderPresent(ren);
