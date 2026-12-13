@@ -182,12 +182,20 @@ int main(void) {
     CHECK(plant_cost(PLANT_CHERRY_BOMB) == 150, "plant_cost: 櫻桃炸彈=150");
     CHECK(plant_cost(PLANT_NONE) == -1,       "plant_cost: 無效植物回傳 -1");
 
-    /* 8. 波次生成數量由 frameCount 推算（第 1 關：每 300 幀一隻） */
+    /* 8. 波次生成數量由 frameCount 推算（第 1 關：間隔隨進度縮短） */
     load_level(&g, 1);
     for (int f = 0; f < 900; f++) update_playing(&g);
     int waveCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
-    CHECK(waveCount == 3, "900 幀後恰好生成 3 隻（第 300/600/900 幀各一隻）");
+    CHECK(waveCount == 3, "900 幀後恰好生成 3 隻（加速後第 300/585/855 幀各一隻）");
+
+    /* 8b. 越打越快驗證：第 1350 幀已生成 5 隻
+     *     （舊固定間隔 300 幀在此幀只有 4 隻；加速後第 5 隻提前到 1350 幀） */
+    load_level(&g, 1);
+    for (int f = 0; f < 1350; f++) update_playing(&g);
+    waveCount = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
+    CHECK(waveCount == 5, "1350 幀已生成 5 隻（證明生成間隔越打越短）");
 
     /* 9. 旗幟殭屍：波次中間出現（第 1 關預算 10 → 第 5 隻為旗幟） */
     load_level(&g, 1);

@@ -7,6 +7,12 @@
 #include "game.h"
 #include <stdlib.h>   /* rand：殭屍列、陽光位置隨機 */
 
+/* ===== 波次生成「越打越快」的調參（只在 logic.c 內部使用） =====
+ * 關卡後段的殭屍生成間隔會線性縮短，讓關卡尾聲更有壓力。
+ * 想調整手感，改這兩個數字即可： */
+#define SPAWN_RAMP_PERCENT 50   /* 關卡後段生成間隔最多縮短 50%（0=固定間隔） */
+#define MIN_SPAWN_INTERVAL  30  /* 生成間隔下限（幀），避免後期快到不合理 */
+
 /* ===== 內部輔助 ===== */
 
 /* 在棋盤上找空格（回傳是否成功） */
@@ -101,7 +107,7 @@ void place_plant(Game *g, PlantType t, int row, int col) {
     switch (t) {
         case PLANT_SUNFLOWER:
             p->hp = p->maxHp = 300;
-            p->cooldown = 600;      /* 每 10 秒產陽光 */
+            p->cooldown = 300;      /* 每 5 秒產陽光（加快：600 → 300） */
             break;
         case PLANT_PEA_SHOOTER:
             p->hp = p->maxHp = 300;
@@ -165,31 +171,31 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
         case ZOMBIE_NORMAL:
             z->hp = z->maxHp = 200;
             z->armorHp = 0;
-            z->speed = 0.2f;
+            z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
         case ZOMBIE_FLAG:
             z->hp = z->maxHp = 200;
             z->armorHp = 0;
-            z->speed = 0.4f;
+            z->speed = 0.24f;   /* 放慢：0.4 → 0.24 */
             z->damage = 1;
             break;
         case ZOMBIE_CONE:
             z->hp = z->maxHp = 200;
             z->armorHp = 370;
-            z->speed = 0.2f;
+            z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
         case ZOMBIE_BUCKET:
             z->hp = z->maxHp = 200;
             z->armorHp = 1100;
-            z->speed = 0.2f;
+            z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
         case ZOMBIE_BOSS:
             z->hp = z->maxHp = g->levels[g->currentLevel - 1].bossHp;
             z->armorHp = 0;
-            z->speed = 0.1f;
+            z->speed = 0.06f;   /* 放慢：0.1 → 0.06 */
             z->damage = 2;
             break;
     }
@@ -227,7 +233,7 @@ void update_playing(Game *g) {
                     s->fromSky = false;
                     s->lifetime = 600;   /* 10 秒後消失 */
                 }
-                p->cooldown = 600;
+                p->cooldown = 300;   /* 加快：600 → 300（每 5 秒產一次） */
             }
         }
         else if (p->type == PLANT_PEA_SHOOTER) {
@@ -376,8 +382,8 @@ void update_playing(Game *g) {
     }
 
     /* --- 4. 陽光更新（天上掉下來的） --- */
-    /* 每 600 幀（10 秒）掉一個陽光 */
-    if (g->frameCount % 600 == 0) {
+    /* 每 360 幀（6 秒）掉一個陽光（加快：600 → 360） */
+    if (g->frameCount % 360 == 0) {
         int si = find_inactive_sun(g);
         if (si >= 0) {
             Sun *s = &g->suns[si];
@@ -400,16 +406,34 @@ void update_playing(Game *g) {
         else s->active = false;
     }
 
-    /* --- 5. 波次生成 --- */
-    /* 用 zombieBudget 控制：每 spawnInterval 幀生成一隻，直到預算用完。
-     * 已生成數直接由 frameCount 推算，不用靜態變數——
-     * 換關（load_level 重置 frameCount）或多個 Game 實例都不會互相干擾 */
-    int waveSpawned = (int)(g->frameCount / lv->spawnInterval);
-    if (waveSpawned > lv->zombieBudget) waveSpawned = lv->zombieBudget;
+    /* --- 5. 波次生成（前期慢、後期快） --- */
+    /* 用 zombieBudget 控制總數；但生成間隔不再是固定值——
+     * 進度越深（已生成越多），下一隻的間隔越短，關卡尾聲因此越打越快。
+     * 已生成數直接由 frameCount 逐隻累加推算，不用靜態變數——
+     * 換關（load_level 重置 frameCount）或多個 Game 實例都不會互相干擾。
+     *
+     * 做法：從第 1 隻開始，依「目前已生成進度」算出下一隻的間隔並累加生成幀，
+     * 一旦累加結果超過目前幀數就停止；恰好等於目前幀數的那一隻就是在這幀生成。 */
+    int waveSpawned = 0;              /* 到目前幀為止已生成幾隻 */
+    int spawnFrame = 0;               /* 下一隻的生成幀（逐隻累加） */
+    bool spawnThisFrame = false;      /* 這一幀是否恰好生成 */
 
-    if (waveSpawned >= 1 && waveSpawned <= lv->zombieBudget &&
-        g->frameCount % lv->spawnInterval == 0) {
+    while (waveSpawned < lv->zombieBudget) {
+        /* 已生成 waveSpawned 隻 → 進度 waveSpawned/budget；
+         * 進度越深，下一隻的間隔越短（線性縮短，最多縮到 (1-RAMP) 倍） */
+        int interval = lv->spawnInterval
+                     - lv->spawnInterval * SPAWN_RAMP_PERCENT * waveSpawned
+                       / (100 * lv->zombieBudget);
+        if (interval < MIN_SPAWN_INTERVAL) interval = MIN_SPAWN_INTERVAL;
 
+        int nextFrame = spawnFrame + interval;
+        if (nextFrame > (int)g->frameCount) break;   /* 下一隻還沒到，停止累加 */
+        spawnFrame = nextFrame;
+        waveSpawned++;
+        if (spawnFrame == (int)g->frameCount) spawnThisFrame = true;
+    }
+
+    if (spawnThisFrame) {
         ZombieType t = ZOMBIE_NORMAL;
         /* 依關卡進度決定種類（waveSpawned 從 1 起算） */
         int progress = waveSpawned * 100 / lv->zombieBudget;

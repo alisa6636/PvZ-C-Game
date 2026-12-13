@@ -387,7 +387,7 @@ static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
         const Projectile *p = &g->projectiles[i];
         if (!p->active) continue;
         int x = (int)p->x;
-        int y = (int)p->y;
+        int y = (int)p->y + BOARD_Y;   /* 補上棋盤 Y 偏移，子彈才與植物/殭屍同一列 */
         draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
         draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
         /* trail */
