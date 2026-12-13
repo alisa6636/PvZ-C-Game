@@ -606,6 +606,16 @@ void render(Game *g, SDL_Renderer *ren) {
     /* HUD */
     draw_hud(ren, g);
 
+    /* 暫時的提示訊息（如「陽光不足」「格子已佔用」），畫面下方置中顯示約 2 秒 */
+    if (g->noticeTimer > 0 && g->notice[0] != '\0') {
+        int tw = (int)strlen(g->notice) * 12;   /* scale=2 時每字約 12px 寬 */
+        int bx = (WINDOW_W - tw - 24) / 2;
+        int by = WINDOW_H - 42;
+        fill_rect(ren, bx, by, tw + 24, 30, color_rgba(30, 30, 30, 235));
+        draw_rect(ren, bx, by, tw + 24, 30, color_rgba(255, 220, 100, 255));
+        draw_text(ren, bx + 12, by + 8, g->notice, 2, color_rgba(255, 240, 180, 255));
+    }
+
     /* state overlays */
     if (g->state == STATE_MENU) {
         draw_overlay(ren, "PVZ - Main Menu", "Click or press ENTER to start", NULL);

@@ -128,7 +128,7 @@ static const Level levelTable[MAX_LEVELS] = {
 
 /* 初始化整個遊戲狀態：
  * - 全部物件歸零（視為未使用）
- * - 狀態回到主選單、目前關卡 1、初始陽光 50
+ * - 狀態回到主選單、目前關卡 1、初始陽光 150
  * - 從 levelTable 載入 5 關定義
  * - 設定隨機種子（讓每輪遊戲的殭屍列、陽光位置不同） */
 void game_init(Game *g) {
@@ -138,10 +138,12 @@ void game_init(Game *g) {
 
     g->state = STATE_MENU;
     g->currentLevel = 1;
-    g->sun = 50;                /* 初始陽光 */
+    g->sun = 150;               /* 初始陽光（開局即可種一株豌豆射手＋一株向日葵） */
     g->selectedPlant = PLANT_NONE;
     g->zombiesKilled = 0;
     g->frameCount = 0;
+    g->notice[0] = '\0';
+    g->noticeTimer = 0;
 
     /* 載入 5 關定義 */
     for (int i = 0; i < MAX_LEVELS; i++) {
@@ -154,7 +156,7 @@ void game_init(Game *g) {
 /* 載入指定關卡（levelId：1~MAX_LEVELS）：
  * - 驗證關卡編號，無效直接忽略
  * - 清空棋盤上所有植物/殭屍/投射物/陽光
- * - 重設計數（陽光 50、擊殺 0、影格 0）並進入遊戲狀態
+ * - 重設計數（陽光 150、擊殺 0、影格 0）並進入遊戲狀態
  * 關卡定義正常由 game_init 載入；若尚未載入，這裡會補上。 */
 void load_level(Game *g, int levelId) {
     if (g == NULL) return;
@@ -172,9 +174,11 @@ void load_level(Game *g, int levelId) {
     for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
 
     g->currentLevel = levelId;
-    g->sun = 50;
+    g->sun = 150;               /* 每關開始給 150 陽光（開局就能布署） */
     g->zombiesKilled = 0;
     g->frameCount = 0;
+    g->notice[0] = '\0';
+    g->noticeTimer = 0;
     g->state = STATE_PLAYING;
 }
 

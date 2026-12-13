@@ -131,6 +131,8 @@ typedef struct {
     Sun       suns[MAX_SUN];
     Level     levels[MAX_LEVELS];
     unsigned int frameCount;              /* 已執行影格數 */
+    char       notice[64];                /* 暫時的提示訊息（如「陽光不足」），0 幀數倒數歸零後隱藏 */
+    int        noticeTimer;               /* 提示訊息剩餘顯示幀數（0 = 不顯示） */
 } Game;
 
 /* ===== 函式宣告（依分支實作） ===== */

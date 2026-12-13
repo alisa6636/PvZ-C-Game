@@ -14,6 +14,25 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
+
+/* 除錯記錄：把滑鼠點擊的原始座標／換算後座標／狀態寫到 debug.log，
+ * 方便診斷「點不到／種錯位」的問題。正式上線可把 DEBUG_LOG 設 0 關閉。 */
+#define DEBUG_LOG 1
+#if DEBUG_LOG
+static void debug_log(const char *fmt, ...) {
+    FILE *f = fopen("debug.log", "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(f, fmt, ap);
+    va_end(ap);
+    fputc('\n', f);
+    fclose(f);
+}
+#else
+static void debug_log(const char *fmt, ...) { (void)fmt; }
+#endif
 
 /* 棋盤/面板座標（與 render.c 保持一致） */
 #define BOARD_X 40
@@ -69,8 +88,12 @@ static void window_to_logical(SDL_Window *win, int winX, int winY,
 
 /* 處理 STATE_PLAYING / STATE_PAUSED 下的滑鼠左鍵 */
 static void handle_left_click(Game *g, int mx, int my) {
+    debug_log("click: state=%d mx=%d my=%d selected=%d sun=%d",
+              (int)g->state, mx, my, g->selectedPlant, g->sun);
+
     /* 1. 先檢查是否點到陽光（收陽光優先） */
     if (collect_sun_at(g, mx, my)) {
+        debug_log("  -> collected sun");
         play_sound("sun");
         return;
     }
@@ -79,6 +102,7 @@ static void handle_left_click(Game *g, int mx, int my) {
     PlantType picked = seed_packet_at(mx, my);
     if (picked != PLANT_NONE) {
         g->selectedPlant = (int)picked;
+        debug_log("  -> selected plant %d", (int)picked);
         play_sound("select");
         return;
     }
@@ -87,11 +111,15 @@ static void handle_left_click(Game *g, int mx, int my) {
     if (g->selectedPlant != PLANT_NONE) {
         int col = (mx - BOARD_X) / CELL_W;
         int row = (my - BOARD_Y) / CELL_H;
+        debug_log("  -> board click col=%d row=%d", col, row);
         if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
             int before = g->sun;
             place_plant(g, (PlantType)g->selectedPlant, row, col);
             if (g->sun != before) {
+                debug_log("  -> planted OK");
                 play_sound("plant");
+            } else {
+                debug_log("  -> plant FAILED (notice=%s)", g->notice);
             }
         }
     }
@@ -150,6 +178,7 @@ static void handle_restart_key(Game *g, SDL_Keycode key) {
  * 非遊戲中的狀態，左鍵等同按下對應的按鍵（選單=ENTER、劇情=SPACE、
  * 過關=ENTER、失敗/全破=R），避免玩家誤以為「點不到」。 */
 static void handle_mouse_button(Game *g, Uint8 button, int mx, int my) {
+    debug_log("mouse: button=%d state=%d lx=%d ly=%d", (int)button, (int)g->state, mx, my);
     switch (g->state) {
         case STATE_MENU:
             /* 左鍵＝開始遊戲（同 ENTER） */

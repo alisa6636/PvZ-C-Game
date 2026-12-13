@@ -6,6 +6,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "game.h"
 #include <stdlib.h>   /* rand：殭屍列、陽光位置隨機 */
+#include <string.h>   /* strncpy：提示訊息 */
 
 /* ===== 波次生成「越打越快」的調參（只在 logic.c 內部使用） =====
  * 關卡後段的殭屍生成間隔會線性縮短，讓關卡尾聲更有壓力。
@@ -82,15 +83,29 @@ int plant_cost(PlantType t) {
     }
 }
 
+/* 設定暫時的提示訊息（顯示約 2 秒 = 120 幀）；供 place_plant 等失敗時給玩家反饋 */
+static void set_notice(Game *g, const char *msg) {
+    if (g == NULL || msg == NULL) return;
+    strncpy(g->notice, msg, sizeof(g->notice) - 1);
+    g->notice[sizeof(g->notice) - 1] = '\0';
+    g->noticeTimer = 120;
+}
+
 void place_plant(Game *g, PlantType t, int row, int col) {
     if (g->state != STATE_PLAYING) return;
     if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return;
-    if (!is_cell_empty(g, row, col)) return;
+    if (!is_cell_empty(g, row, col)) {
+        set_notice(g, "This cell is occupied!");
+        return;
+    }
 
     /* 陽光照射消耗檢查（造價統一由 plant_cost 提供） */
     int cost = plant_cost(t);
     if (cost < 0) return;
-    if (g->sun < cost) return;
+    if (g->sun < cost) {
+        set_notice(g, "Not enough sun!");
+        return;
+    }
 
     int idx = find_inactive_plant(g);
     if (idx < 0) return;
@@ -206,6 +221,9 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
 void update_playing(Game *g) {
     if (g->state != STATE_PLAYING) return;
     g->frameCount++;
+
+    /* 提示訊息倒數（顯示完畢自動隱藏） */
+    if (g->noticeTimer > 0) g->noticeTimer--;
 
     /* Boss 出場演出記錄（每關只播一次）：
      * load_level 會把 frameCount 歸零，重置記錄讓重試關卡時演出重播 */
