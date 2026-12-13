@@ -42,6 +42,31 @@ static PlantType seed_packet_at(int mx, int my) {
     return PLANT_NONE;
 }
 
+/* 把「視窗實體像素座標」換算回「邏輯座標（WINDOW_W x WINDOW_H）」。
+ * 全螢幕時 SDL 會把 920x600 的邏輯畫面等比放大、置中（可能留黑邊），
+ * 滑鼠事件給的是實體像素，不換算的話點格子／收陽光會偏移。 */
+static void window_to_logical(SDL_Window *win, int winX, int winY,
+                              int *outX, int *outY) {
+    int winW = 0, winH = 0;
+    SDL_GetWindowSize(win, &winW, &winH);
+    if (winW <= 0 || winH <= 0) {
+        *outX = winX;
+        *outY = winY;
+        return;
+    }
+    /* 等比縮放比例：取寬、高中較小者，確保畫面不變形 */
+    float scale = (float)winW / (float)WINDOW_W;
+    float scaleY = (float)winH / (float)WINDOW_H;
+    if (scaleY < scale) {
+        scale = scaleY;
+    }
+    /* 邏輯畫面置中，計算左右／上下置中偏移 */
+    float offX = ((float)winW - (float)WINDOW_W * scale) * 0.5f;
+    float offY = ((float)winH - (float)WINDOW_H * scale) * 0.5f;
+    *outX = (int)((winX - offX) / scale);
+    *outY = (int)((winY - offY) / scale);
+}
+
 /* 處理 STATE_PLAYING / STATE_PAUSED 下的滑鼠左鍵 */
 static void handle_left_click(Game *g, int mx, int my) {
     /* 1. 先檢查是否點到陽光（收陽光優先） */
@@ -139,6 +164,13 @@ static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
             }
             if (e.type == SDL_KEYDOWN) {
                 SDL_Keycode k = e.key.keysym.sym;
+                /* F 鍵：全螢幕／視窗化切換（任何狀態都可用） */
+                if (k == SDLK_f) {
+                    Uint32 flags = SDL_GetWindowFlags(win);
+                    SDL_SetWindowFullscreen(win,
+                        (flags & SDL_WINDOW_FULLSCREEN) ? 0
+                                                        : SDL_WINDOW_FULLSCREEN_DESKTOP);
+                }
                 switch (g->state) {
                     case STATE_MENU:
                         handle_menu_key(g, k);
@@ -170,8 +202,11 @@ static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
                 }
             }
             if (e.type == SDL_MOUSEBUTTONDOWN && g->state == STATE_PLAYING) {
+                /* 全螢幕時滑鼠座標是實體像素，先換算回邏輯座標 */
+                int lx = 0, ly = 0;
+                window_to_logical(win, e.button.x, e.button.y, &lx, &ly);
                 if (e.button.button == SDL_BUTTON_LEFT) {
-                    handle_left_click(g, e.button.x, e.button.y);
+                    handle_left_click(g, lx, ly);
                 } else if (e.button.button == SDL_BUTTON_RIGHT) {
                     handle_right_click(g);
                 }
@@ -205,11 +240,13 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    /* 預設全螢幕（桌面解析度、無邊框全螢幕，Alt-Tab 比獨佔模式快）；
+     * 遊戲中可按 F 鍵在全螢幕／視窗化之間切換 */
     SDL_Window *win = SDL_CreateWindow(
         "Plants vs Zombies (C/SDL2)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         WINDOW_W, WINDOW_H,
-        SDL_WINDOW_SHOWN);
+        SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
     if (!win) {
         fprintf(stderr, "[main] SDL_CreateWindow failed: %s\n", SDL_GetError());
         SDL_Quit();
@@ -226,6 +263,11 @@ int main(int argc, char *argv[]) {
         SDL_Quit();
         return 1;
     }
+
+    /* 設定「邏輯解析度」：遊戲一律用 WINDOW_W x WINDOW_H 的固定座標繪製，
+     * SDL 會自動等比縮放（必要時置中留黑邊）填實際視窗／全螢幕大小。
+     * 這樣全螢幕時畫面才不會縮在左上角一小塊，也不會被拉伸變形。 */
+    SDL_RenderSetLogicalSize(ren, WINDOW_W, WINDOW_H);
 
     /* 初始化音效（失敗不影響遊戲，只是無聲音） */
     audio_init();
