@@ -608,7 +608,7 @@ void render(Game *g, SDL_Renderer *ren) {
 
     /* state overlays */
     if (g->state == STATE_MENU) {
-        draw_overlay(ren, "PVZ - Main Menu", "Click or press ENTER to start", "Member C: art/audio ready");
+        draw_overlay(ren, "PVZ - Main Menu", "Click or press ENTER to start", NULL);
     } else if (g->state == STATE_STORY) {
         draw_story_overlay(ren, g);
     } else if (g->state == STATE_PAUSED) {
