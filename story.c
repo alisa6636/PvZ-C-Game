@@ -10,6 +10,7 @@
  *   story_boss_enter()，對話播完（story_next 回傳 false）後
  *   再繼續生成 Boss。
  */
+#define _CRT_SECURE_NO_WARNINGS
 #include <string.h>
 #include "game.h"
 

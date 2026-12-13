@@ -2,6 +2,7 @@
  * audio.c - Member C (art/audio)
  * SDL2_mixer sound loading and playback.
  */
+#define _CRT_SECURE_NO_WARNINGS
 
 /* art-audio branch needs SDL declarations from game.h. */
 #define USE_SDL
