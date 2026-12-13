@@ -11,6 +11,9 @@
 /* SDL 依賴：只有渲染/音效分支才需要定義 USE_SDL
  * logic / objects / story 分支 pure C 即可編譯 */
 #ifdef USE_SDL
+/* 告訴 SDL 我們自己提供 main()，不要把 main 巨集換成 SDL_main
+ * （否則連結器會找不到進入點，除非另外連結 SDL2main.lib） */
+#define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #endif
 
@@ -157,12 +160,21 @@ bool collect_sun_at(Game *g, int x, int y);  /* 收集陽光 */
 
 /* art-audio 分支：SDL2 渲染與音效（僅 USE_SDL 時編譯） */
 #ifdef USE_SDL
+bool render_init(void);               /* 初始化渲染（SDL2_ttf 中文字型；無 TTF 回傳 false） */
 void render(Game *g, SDL_Renderer *ren);
 #endif
 bool audio_init(void);
 void play_sound(const char *name);
 
 /* story 分支：劇情 */
-void show_story(Game *g, int levelId);
+void show_story(Game *g, int levelId);   /* 啟動關卡開場劇情（狀態切到 STATE_STORY） */
+void story_boss_enter(Game *g);          /* Boss 出場演出：logic.c 在每關首次生成 Boss 前呼叫 */
+bool story_next(Game *g);                /* 推進下一句；播完回傳 false 並切回 STATE_PLAYING */
+const char *story_speaker(void);         /* 目前說話者；無劇情播放回傳 NULL（供 render.c） */
+const char *story_text(void);            /* 目前台詞內容；無劇情播放回傳 NULL（供 render.c） */
+bool story_is_boss_phase(void);          /* 目前是否為 Boss 出場段落（供 render.c 套 Boss 樣式） */
+const char *story_boss_name(void);       /* 目前關卡 Boss 名稱；無進行中關卡回傳 NULL */
+int story_line_index(void);              /* 目前第幾句（0 起）；無劇情回傳 -1 */
+int story_line_count(void);              /* 目前階段句數；無劇情回傳 0 */
 
 #endif /* GAME_H */

@@ -5,10 +5,7 @@
  */
 #define _CRT_SECURE_NO_WARNINGS
 #include "game.h"
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <time.h>
+#include <stdlib.h>   /* rand：殭屍列、陽光位置隨機 */
 
 /* ===== 內部輔助 ===== */
 
@@ -61,79 +58,9 @@ static int count_active_zombies(Game *g) {
     return n;
 }
 
-/* ===== 物件初始化 ===== */
-
-void game_init(Game *g) {
-    memset(g, 0, sizeof(Game));
-    g->state = STATE_MENU;
-    g->currentLevel = 1;
-    g->sun = 50;           /* 初始陽光 */
-    g->selectedPlant = PLANT_NONE;
-    g->frameCount = 0;
-    srand((unsigned int)time(NULL));   /* 隨機種子：讓每輪遊戲的殭屍列、陽光位置不同 */
-
-    /* 五關定義（關卡名稱之後由 story 分支填入） */
-    const char *names[MAX_LEVELS] = {
-        "Level 1 - Front Lawn",
-        "Level 2 - Night Fog",
-        "Level 3 - Pool Side",
-        "Level 4 - Roof Top",
-        "Level 5 - Final Showdown"
-    };
-    int budgets[MAX_LEVELS]   = { 10, 15, 20, 25, 30 };
-    int intervals[MAX_LEVELS] = { 300, 250, 200, 150, 120 };
-    int bossHp[MAX_LEVELS]    = { 200, 300, 400, 500, 800 };
-
-    for (int i = 0; i < MAX_LEVELS; i++) {
-        g->levels[i].levelId = i + 1;
-        strncpy(g->levels[i].name, names[i], sizeof(g->levels[i].name) - 1);
-        g->levels[i].zombieBudget = budgets[i];
-        g->levels[i].spawnInterval = intervals[i];
-        g->levels[i].bossHp = bossHp[i];
-        g->levels[i].bossType = ZOMBIE_BOSS;
-        /* 每關解鎖植物（預設） */
-        g->levels[i].unlockable[0] = PLANT_SUNFLOWER;
-        g->levels[i].unlockable[1] = PLANT_PEA_SHOOTER;
-        g->levels[i].unlockable[2] = (i >= 1) ? PLANT_WALL_NUT : PLANT_CHERRY_BOMB;
-    }
-}
-
-void load_level(Game *g, int levelId) {
-    if (levelId < 1 || levelId > MAX_LEVELS) return;
-
-    /* 清空所有物件 */
-    for (int i = 0; i < MAX_PLANTS; i++)      g->plants[i].active = false;
-    for (int i = 0; i < MAX_ZOMBIES; i++)     g->zombies[i].active = false;
-    for (int i = 0; i < MAX_PROJECTILES; i++) g->projectiles[i].active = false;
-    for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
-
-    g->currentLevel = levelId;
-    g->sun = 50;
-    g->zombiesKilled = 0;
-    g->frameCount = 0;
-    g->state = STATE_PLAYING;
-}
-
-const char *plant_name(PlantType t) {
-    switch (t) {
-        case PLANT_SUNFLOWER:  return "Sunflower";
-        case PLANT_PEA_SHOOTER:return "Pea Shooter";
-        case PLANT_WALL_NUT:   return "Wall-nut";
-        case PLANT_CHERRY_BOMB:return "Cherry Bomb";
-        default:               return "None";
-    }
-}
-
-const char *zombie_name(ZombieType t) {
-    switch (t) {
-        case ZOMBIE_NORMAL: return "Normal Zombie";
-        case ZOMBIE_FLAG:   return "Flag Zombie";
-        case ZOMBIE_CONE:   return "Conehead Zombie";
-        case ZOMBIE_BUCKET: return "Buckethead Zombie";
-        case ZOMBIE_BOSS:   return "BOSS";
-        default:            return "None";
-    }
-}
+/* ===== 物件初始化 =====
+ * game_init / load_level / plant_name / zombie_name 已移至 objects.c
+ * （feature/objects 分支為權威版本，避免重複定義） */
 
 /* ===== 玩家操作 ===== */
 
@@ -273,6 +200,11 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
 void update_playing(Game *g) {
     if (g->state != STATE_PLAYING) return;
     g->frameCount++;
+
+    /* Boss 出場演出記錄（每關只播一次）：
+     * load_level 會把 frameCount 歸零，重置記錄讓重試關卡時演出重播 */
+    static int bossStoryLevel = 0;
+    if (g->frameCount <= 1) bossStoryLevel = 0;
 
     Level *lv = &g->levels[g->currentLevel - 1];
 
@@ -497,7 +429,17 @@ void update_playing(Game *g) {
     if (waveSpawned >= lv->zombieBudget &&
         count_active_zombies(g) == 0 &&
         g->zombiesKilled < lv->zombieBudget + 1) {
-        spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
+        /* Boss 出場演出（做法 A）：每關只播一次。
+         * story_boss_enter() 會把狀態切到 STATE_STORY，本函式暫停更新；
+         * 台詞播完後 story_next() 切回 STATE_PLAYING，
+         * 下一幀走 else 分支才真正生成 Boss。
+         * （沒有劇情在播放時 story_boss_enter 不做任何事，下一幀照常生成） */
+        if (bossStoryLevel != g->currentLevel) {
+            bossStoryLevel = g->currentLevel;
+            story_boss_enter(g);
+        } else {
+            spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
+        }
     }
 
     /* --- 7. 關卡完成判定 --- */

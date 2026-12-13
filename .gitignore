@@ -5,10 +5,12 @@ opencode.json
 *.obj
 *.exe
 *.pdb
+*.dll
 build/
 
 # 在地編譯腳本（含機器特定路徑，不進倉庫）
 build_test.bat
+build_game.bat
 
 # 編輯器/系統暫存
 .vs/

@@ -9,10 +9,76 @@
 
 #include <stdio.h>
 #include <math.h>
+#include <string.h>
+
+/* 中文文字需要 SDL2_ttf（內建 5x7 點陣字型只支援 ASCII）。
+ * 有定義 USE_TTF 且系統有中文字型時，劇情對話以 TrueType 字型繪製；
+ * 否則退回內建點陣字型（中文會顯示成 '?'，不影響遊戲執行）。 */
+#ifdef USE_TTF
+#include <SDL2/SDL_ttf.h>
+#endif
 
 #define BOARD_X 40
 #define BOARD_Y 80
 #define PANEL_X (BOARD_X + COLS * CELL_W + 10)
+
+/* ===== SDL2_ttf 中文文字支援（可選） ===== */
+#ifdef USE_TTF
+static TTF_Font *g_ttfFont = NULL;
+
+/* 初始化 TTF：載入系統中文字型（標楷體/微軟正黑體）。
+ * 回傳 true 代表可用；失敗時 g_ttfFont 保持 NULL，draw_text 自動退回點陣字型。 */
+static bool ttf_init(void) {
+    if (g_ttfFont) return true;
+    if (TTF_Init() != 0) {
+        fprintf(stderr, "[render] TTF_Init failed: %s\n", TTF_GetError());
+        return false;
+    }
+    const char *candidates[] = {
+        "C:/Windows/Fonts/msjh.ttc",
+        "C:/Windows/Fonts/mingliu.ttc",
+        "C:/Windows/Fonts/msjhbd.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
+        NULL
+    };
+    for (int i = 0; candidates[i]; i++) {
+        g_ttfFont = TTF_OpenFont(candidates[i], 22);
+        if (g_ttfFont) break;
+    }
+    if (!g_ttfFont) {
+        fprintf(stderr, "[render] no CJK font found, text will use bitmap font\n");
+    }
+    return g_ttfFont != NULL;
+}
+
+/* 公開初始化函式：main.c 在建立視窗後呼叫一次。
+ * 回傳 true 代表中文文字可用（SDL2_ttf + 字型載入成功）。 */
+bool render_init(void) {
+#ifdef USE_TTF
+    return ttf_init();
+#else
+    return false;
+#endif
+}
+
+/* 以 TTF 繪製一行 UTF-8 文字；g_ttfFont 為 NULL 時直接返回（由呼叫端退回點陣字型）。
+ * 回傳實際繪製高度（像素），方便多行排版。 */
+static int draw_text_ttf(SDL_Renderer *ren, int x, int y, const char *text,
+                         int size, SDL_Color col) {
+    if (!g_ttfFont || !text) return 0;
+    SDL_Color c = { col.r, col.g, col.b, col.a };
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(g_ttfFont, text, c);
+    if (!surf) return 0;
+    SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, surf);
+    if (tex) {
+        SDL_Rect dst = { x, y, surf->w, surf->h };
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+        SDL_DestroyTexture(tex);
+    }
+    SDL_FreeSurface(surf);
+    return surf->h;
+}
+#endif /* USE_TTF */
 
 /* ---------- small 5x7 text renderer (no SDL_ttf dependency) ---------- */
 static const unsigned char FONT5X7[96][5] = {
@@ -435,6 +501,86 @@ static void draw_overlay(SDL_Renderer *ren, const char *title, const char *line1
     if (line2) draw_text(ren, x + 30, y + 120, line2, 2, color_rgba(220, 235, 200, 255));
 }
 
+/* Draw a story dialogue box using the current story state.
+ * Shows speaker, current line, progress, and a boss banner when applicable.
+ * Uses SDL2_ttf when available so Chinese text renders correctly. */
+static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
+    const char *speaker = story_speaker();
+    const char *text    = story_text();
+    int idx   = story_line_index();
+    int count = story_line_count();
+    bool boss = story_is_boss_phase();
+
+    /* dim */
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    fill_rect(ren, 0, 0, WINDOW_W, WINDOW_H, color_rgba(0, 0, 0, 150));
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+
+    int boxW = 640;
+    int boxH = 200;
+    int x = (WINDOW_W - boxW) / 2;
+    int y = (WINDOW_H - boxH) / 2;
+
+    /* box colour: reddish for boss phase, green otherwise */
+    SDL_Color boxCol = boss ? color_rgba(70, 30, 40, 245)
+                            : color_rgba(35, 55, 35, 245);
+    SDL_Color edgeCol = boss ? color_rgba(240, 150, 150, 255)
+                             : color_rgba(220, 230, 180, 255);
+    fill_rect(ren, x, y, boxW, boxH, boxCol);
+    draw_rect(ren, x, y, boxW, boxH, edgeCol);
+    draw_rect(ren, x + 2, y + 2, boxW - 4, boxH - 4, edgeCol);
+
+#ifdef USE_TTF
+    if (g_ttfFont) {
+        /* title: level name or boss name */
+        char title[96];
+        if (boss) {
+            const char *bn = story_boss_name();
+            snprintf(title, sizeof(title), "BOSS: %s", bn ? bn : "???");
+        } else {
+            snprintf(title, sizeof(title), "Level %d", g->currentLevel);
+        }
+        draw_text_ttf(ren, x + 24, y + 16, title, 26,
+                      boss ? color_rgba(255, 170, 170, 255)
+                           : color_rgba(255, 245, 180, 255));
+
+        /* speaker */
+        if (speaker) {
+            draw_text_ttf(ren, x + 24, y + 56, speaker, 22,
+                          color_rgba(180, 220, 255, 255));
+        }
+        /* dialogue text */
+        if (text) {
+            draw_text_ttf(ren, x + 24, y + 92, text, 22,
+                          color_rgba(240, 245, 230, 255));
+        }
+        /* progress + hint */
+        char prog[64];
+        snprintf(prog, sizeof(prog), "%d / %d", idx + 1, count);
+        draw_text_ttf(ren, x + 24, y + boxH - 34, prog, 18,
+                      color_rgba(200, 210, 190, 255));
+        draw_text_ttf(ren, x + 150, y + boxH - 34, "Press SPACE to continue", 18,
+                      color_rgba(255, 230, 140, 255));
+        return;
+    }
+#endif
+
+    /* fallback: bitmap font (Chinese shows as '?') */
+    char title[64];
+    if (boss) {
+        const char *bn = story_boss_name();
+        snprintf(title, sizeof(title), "BOSS: %s", bn ? bn : "???");
+    } else {
+        snprintf(title, sizeof(title), "Level %d story", g->currentLevel);
+    }
+    draw_text(ren, x + 30, y + 24, title, 2, color_rgba(255, 245, 180, 255));
+    if (speaker) draw_text(ren, x + 30, y + 70, speaker, 2, color_rgba(180, 220, 255, 255));
+    if (text)    draw_text(ren, x + 30, y + 104, text, 2, color_rgba(240, 245, 230, 255));
+    char prog[64];
+    snprintf(prog, sizeof(prog), "%d / %d  SPACE to continue", idx + 1, count);
+    draw_text(ren, x + 30, y + boxH - 30, prog, 1, color_rgba(255, 230, 140, 255));
+}
+
 /* Draw one frame of the game. Called from the game loop. */
 void render(Game *g, SDL_Renderer *ren) {
     if (!g || !ren) return;
@@ -464,9 +610,7 @@ void render(Game *g, SDL_Renderer *ren) {
     if (g->state == STATE_MENU) {
         draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start", "Member C: art/audio ready");
     } else if (g->state == STATE_STORY) {
-        char line[64];
-        snprintf(line, sizeof(line), "Level %d story...", g->currentLevel);
-        draw_overlay(ren, "Story", line, "Press SPACE to continue");
+        draw_story_overlay(ren, g);
     } else if (g->state == STATE_PAUSED) {
         draw_overlay(ren, "Paused", "Press P to resume", "Take a breath.");
     } else if (g->state == STATE_LEVEL_CLEAR) {
@@ -475,6 +619,8 @@ void render(Game *g, SDL_Renderer *ren) {
         draw_overlay(ren, "Level Clear", line, "Press ENTER for next level");
     } else if (g->state == STATE_GAME_OVER) {
         draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Press R to retry");
+    } else if (g->state == STATE_GAME_CLEAR) {
+        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Press R to play again");
     }
 
     SDL_RenderPresent(ren);

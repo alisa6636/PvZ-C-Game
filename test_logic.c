@@ -2,9 +2,10 @@
  * test_logic.c - 邏輯測試程式（feature/logic 分支）
  * 不需要 SDL2，用一般 C 編譯器即可執行
  * 目的：驗證 game_init / load_level / update_playing 等核心邏輯
+ *       （整合後：game_init 等來自 objects.c，劇情接線來自 story.c）
  *
- * 編譯（MinGW/GCC）：gcc test_logic.c logic.c -o test_logic.exe
- * 編譯（MSVC）    ：cl test_logic.c logic.c
+ * 編譯（MinGW/GCC）：gcc test_logic.c logic.c objects.c story.c -o test_logic.exe
+ * 編譯（MSVC）    ：cl /utf-8 /W3 test_logic.c logic.c objects.c story.c
  */
 #include "game.h"
 #include <stdio.h>
@@ -211,9 +212,12 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
     CHECK(alive == 10, "3000 幀後 10 隻殭屍全部生成");
 
-    /* 手動擊殺全部 10 隻（模擬玩家全滅）→ 下一幀應生成 Boss */
+    /* 手動擊殺全部 10 隻（模擬玩家全滅）→ 應生成 Boss
+     * （整合後：第一幀先走 Boss 出場演出鉤子；此測試沒啟動劇情，
+     *  story_boss_enter 不做任何事，第二幀才真正生成 Boss） */
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
+    update_playing(&g);
     update_playing(&g);
     int bossCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++)
@@ -225,6 +229,31 @@ int main(void) {
         if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
     update_playing(&g);
     CHECK(g.state == STATE_LEVEL_CLEAR, "擊殺 Boss 後判定過關");
+
+    /* 12. Boss 出場演出整合測試（story.c 接線驗證） */
+    printf("\n=== Boss 出場演出整合測試 ===\n");
+    load_level(&g, 1);
+    show_story(&g, 1);
+    CHECK(g.state == STATE_STORY, "show_story: 狀態切到 STORY");
+    CHECK(g.levels[0].name[0] != '\0', "show_story: 關卡名稱由劇情分支填入");
+    while (story_next(&g)) { }
+    CHECK(g.state == STATE_PLAYING, "開場劇情播完回到 PLAYING");
+
+    /* 跑到波次預算用完（10 隻 × 300 幀），再清空場上 */
+    for (int f = 0; f < 3100 && g.state == STATE_PLAYING; f++) update_playing(&g);
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
+    update_playing(&g);   /* 這一幀應觸發 Boss 出場演出 */
+    CHECK(g.state == STATE_STORY, "Boss 生成幀觸發出場演出（狀態=STORY）");
+    CHECK(story_is_boss_phase(), "演出階段為 Boss 出場");
+    CHECK(story_speaker() != NULL && story_text() != NULL, "Boss 台詞有說話者與內容");
+    while (story_next(&g)) { }
+    CHECK(g.state == STATE_PLAYING, "Boss 台詞播完回到 PLAYING");
+    update_playing(&g);   /* 這一幀才真正生成 Boss */
+    int boss2 = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) boss2++;
+    CHECK(boss2 == 1, "演出結束後 Boss 才真正生成");
 
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
