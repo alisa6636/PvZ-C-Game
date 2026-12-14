@@ -229,40 +229,40 @@ int main(void) {
     for (int f = 0; f < 900; f++) update_playing(&g);
     int waveCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
-    CHECK(waveCount == 3, "900 幀後恰好生成 3 隻（加速後第 300/585/855 幀各一隻）");
+    CHECK(waveCount == 2, "900 幀後恰好生成 2 隻（第 360/690 幀各一隻）");
 
-    /* 8b. 越打越快驗證：第 1350 幀已生成 5 隻
-     *     （舊固定間隔 300 幀在此幀只有 4 隻；加速後第 5 隻提前到 1350 幀） */
+    /* 8b. 越打越快驗證：第 1350 幀已生成 4 隻
+     *     （舊固定間隔 360 幀在此幀只有 3 隻；加速後第 4 隻提前到 1260 幀） */
     load_level(&g, 1);
     for (int f = 0; f < 1350; f++) update_playing(&g);
     waveCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
-    CHECK(waveCount == 5, "1350 幀已生成 5 隻（證明生成間隔越打越短）");
+    CHECK(waveCount == 4, "1350 幀已生成 4 隻（證明生成間隔越打越短）");
 
-    /* 9. 第 1-2 關只出一般殭屍（劇情節奏：旗幟第 3 關才登場） */
+    /* 9. 第 1 關只出旗幟殭屍（enemies[] = { ZOMBIE_FLAG }） */
     load_level(&g, 1);
     for (int f = 0; f < 1500; f++) update_playing(&g);
-    bool hasSpecial = false;
+    bool hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
-        if (g.zombies[i].active && g.zombies[i].type != ZOMBIE_NORMAL) hasSpecial = true;
-    CHECK(!hasSpecial, "第 1 關：只出現一般殭屍");
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
+    CHECK(hasFlag, "第 1 關：出現旗幟殭屍");
 
     load_level(&g, 2);
     for (int f = 0; f < 1750; f++) update_playing(&g);
-    hasSpecial = false;
+    bool hasBucket = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
-        if (g.zombies[i].active && g.zombies[i].type != ZOMBIE_NORMAL) hasSpecial = true;
-    CHECK(!hasSpecial, "第 2 關：只出現一般殭屍");
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BUCKET) hasBucket = true;
+    CHECK(hasBucket, "第 2 關：出現鐵桶殭屍");
 
-    /* 10. 第 3 關引入旗幟殭屍（每 3 隻 1 隻） */
+    /* 10. 第 3 關引入旗幟殭屍（enemies[] 含 ZOMBIE_FLAG） */
     load_level(&g, 3);
     for (int f = 0; f < 3200; f++) update_playing(&g);
-    bool hasFlag = false;
+    hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
     CHECK(hasFlag, "第 3 關：出現旗幟殭屍");
 
-    /* 10b. 第 4 關引入錐形殭屍（每 4 隻 1 隻） */
+    /* 10b. 第 4 關引入錐形殭屍（enemies[] 含 ZOMBIE_CONE） */
     load_level(&g, 4);
     for (int f = 0; f < 3000; f++) update_playing(&g);
     bool hasCone = false;
@@ -270,22 +270,22 @@ int main(void) {
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_CONE) hasCone = true;
     CHECK(hasCone, "第 4 關：出現錐形殭屍");
 
-    /* 10c. 第 5 關引入鐵桶殭屍（每 5 隻 1 隻） */
+    /* 10c. 第 5 關引入鐵桶殭屍（enemies[] 含 ZOMBIE_BUCKET） */
     load_level(&g, 5);
     for (int f = 0; f < 2900; f++) update_playing(&g);
-    bool hasBucket = false;
+    hasBucket = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BUCKET) hasBucket = true;
     CHECK(hasBucket, "第 5 關：出現鐵桶殭屍");
 
     /* 11. Boss 生成與過關判定 */
     load_level(&g, 1);
-    for (int f = 0; f < 3000; f++) update_playing(&g);   /* 10 隻全生成（每 300 幀一隻） */
+    for (int f = 0; f < 2160; f++) update_playing(&g);   /* 6 隻全生成（每 360 幀一隻） */
     int alive = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
-    CHECK(alive == 10, "3000 幀後 10 隻殭屍全部生成");
+    CHECK(alive == 6, "2160 幀後 6 隻殭屍全部生成");
 
-    /* 手動擊殺全部 10 隻（模擬玩家全滅）→ 應生成 Boss
+    /* 手動擊殺全部 6 隻（模擬玩家全滅）→ 應生成 Boss
      * （整合後：第一幀先走 Boss 出場演出鉤子；此測試沒啟動劇情，
      *  story_boss_enter 不做任何事，第二幀才真正生成 Boss） */
     for (int i = 0; i < MAX_ZOMBIES; i++)
@@ -294,7 +294,7 @@ int main(void) {
     update_playing(&g);
     int bossCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++)
-        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) bossCount++;
+        if (g.zombies[i].active && g.zombies[i].type == g.levels[0].bossType) bossCount++;
     CHECK(bossCount == 1, "波次清空後 Boss 生成");
 
     /* Boss 出場應同時派出 3 隻護衛（共 4 隻：1 Boss + 3 護衛一般殭屍） */
@@ -322,8 +322,8 @@ int main(void) {
     while (story_next(&g)) { }
     CHECK(g.state == STATE_PLAYING, "開場劇情播完回到 PLAYING");
 
-    /* 跑到波次預算用完（10 隻 × 300 幀），再清空場上 */
-    for (int f = 0; f < 3100 && g.state == STATE_PLAYING; f++) update_playing(&g);
+    /* 跑到波次預算用完（6 隻 × 360 幀），再清空場上 */
+    for (int f = 0; f < 2400 && g.state == STATE_PLAYING; f++) update_playing(&g);
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
     update_playing(&g);   /* 這一幀應觸發 Boss 出場演出 */
@@ -335,7 +335,7 @@ int main(void) {
     update_playing(&g);   /* 這一幀才真正生成 Boss */
     int boss2 = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++)
-        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) boss2++;
+        if (g.zombies[i].active && g.zombies[i].type == g.levels[0].bossType) boss2++;
     CHECK(boss2 == 1, "演出結束後 Boss 才真正生成");
 
     /* 13. 櫻桃炸彈調弱驗證：400 傷害 → 鐵桶(200血+300防具)炸後防具全破、本體剩 100 血存活 */

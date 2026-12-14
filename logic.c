@@ -16,8 +16,8 @@
 
 /* ===== 陽光生成調參（只在 logic.c 內部使用） =====
  * 想調整陽光手感，改這兩個數字即可（1 秒 = 60 幀）： */
-#define SKY_SUN_INTERVAL     540   /* 天上掉陽光的間隔：540 幀 ≈ 9 秒 */
-#define SUNFLOWER_INTERVAL   450   /* 向日葵產陽光的間隔：450 幀 = 7.5 秒 */
+#define SKY_SUN_INTERVAL     480   /* 天上掉陽光的間隔：480 幀 = 8 秒（Daisy 平衡調整） */
+#define SUNFLOWER_INTERVAL   480   /* 向日葵產陽光的間隔：480 幀 = 8 秒（Daisy 平衡調整） */
 
 /* ===== 內部輔助 ===== */
 
@@ -313,7 +313,7 @@ void update_playing(Game *g) {
                         s->y = p->row * CELL_H + CELL_H / 2.0f;
                         s->value = 25;
                         s->fromSky = false;
-                        s->lifetime = 600;   /* 10 秒後消失 */
+                        s->lifetime = 750;   /* 12.5 秒後消失（Daisy 平衡調整） */
                         s->sourcePlant = i;  /* 記下是哪株向日葵產的 */
                     }
                     p->cooldown = SUNFLOWER_INTERVAL;
@@ -483,7 +483,7 @@ void update_playing(Game *g) {
             s->y = 0;
             s->value = 25;
             s->fromSky = true;
-            s->lifetime = 600;
+            s->lifetime = 750;
             s->sourcePlant = -1;    /* 天上掉的不屬於任何植物 */
         }
     }
@@ -526,13 +526,13 @@ void update_playing(Game *g) {
     }
 
     if (spawnThisFrame) {
-        /* 依關卡進度決定殭屍種類，與劇情台詞的登場節奏一致：
-         * 第 1-2 關只出一般殭屍；第 3 關引入旗幟（每 3 隻 1 隻）；
-         * 第 4 關引入錐形（每 4 隻 1 隻）；第 5 關引入鐵桶（每 5 隻 1 隻）。 */
+        /* 依關卡定義的 enemies[] 決定殭屍種類（對齊 story 分支規則）：
+         * 從 enemies[0..enemyCount-1] 輪流生成，讓每關出現的敵人種類
+         * 與 objects.c 的 levelTable 設定一致。 */
         ZombieType t = ZOMBIE_NORMAL;
-        if (g->currentLevel >= 3 && waveSpawned % 3 == 0) t = ZOMBIE_FLAG;
-        if (g->currentLevel >= 4 && waveSpawned % 4 == 0) t = ZOMBIE_CONE;
-        if (g->currentLevel >= 5 && waveSpawned % 5 == 0) t = ZOMBIE_BUCKET;
+        if (lv->enemyCount > 0) {
+            t = lv->enemies[waveSpawned % lv->enemyCount];
+        }
 
         int row = rand() % ROWS;
         spawn_zombie(g, t, row);
@@ -553,7 +553,7 @@ void update_playing(Game *g) {
             bossStoryLevel = g->currentLevel;
             story_boss_enter(g);
         } else {
-            spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
+            spawn_zombie(g, lv->bossType, ROWS / 2);
             /* Boss 出場同時派出 3 隻護衛殭屍（Boss 所在列與上下相鄰列），
              * 讓 Boss 戰更有壓力：玩家需同時防守多條路線 */
             int bossRow = ROWS / 2;

@@ -111,18 +111,58 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
 /* ===== 關卡設定（5 關） =====
  * 關卡名稱為英文占位，正式劇情名稱之後由 story 分支填入。
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
- * unlockable：本關可使用的植物（目前 4 種全部關卡開放；之後新增植物再擴充）。 */
+ * unlockable：本關可使用的植物（目前 4 種全部關卡開放；之後新增植物再擴充）。
+ * enemies/enemyCount：本關出現的敵人種類，對齊 story 分支規則
+ *   「第 1～5 關依序出現 1～5 種敵人（Boss 算在其中）」：
+ *     L1 旗幟｜L2 一般+鐵桶｜L3 一般+旗幟+Cone｜L4 +鐵桶｜L5 全部。
+ * bossType：本關 Boss 種類（對應 story 的 Boss：
+ *   旗幟殭屍頭目／鐵桶王／錐頭巨無霸／旗幟大隊長／殭屍王）。 */
 static const Level levelTable[MAX_LEVELS] = {
-    { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 400,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
-    { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 600,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
-    { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 800,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
-    { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 1000,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
-    { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 1500,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
+    /* 第 1 關「夜色警報」：只有旗幟（Boss=旗幟殭屍頭目），1 種 */
+    {
+        .levelId = 1, .name = "Level 1 - Front Lawn",
+        .zombieBudget = 6, .spawnInterval = 360,
+        .enemies = { ZOMBIE_FLAG },
+        .enemyCount = 1,
+        .bossType = ZOMBIE_FLAG, .bossHp = 400,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 2 關「溫室停電」：一般+鐵桶（Boss=鐵桶王），2 種 */
+    {
+        .levelId = 2, .name = "Level 2 - Night Fog",
+        .zombieBudget = 9, .spawnInterval = 300,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_BUCKET },
+        .enemyCount = 2,
+        .bossType = ZOMBIE_BUCKET, .bossHp = 600,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 3 關「積水步道」：一般+旗幟+Cone（Boss=錐頭巨無霸），3 種 */
+    {
+        .levelId = 3, .name = "Level 3 - Pool Side",
+        .zombieBudget = 12, .spawnInterval = 260,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE },
+        .enemyCount = 3,
+        .bossType = ZOMBIE_CONE, .bossHp = 800,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 4 關「屋頂斷訊」：一般+旗幟+Cone+鐵桶（Boss=旗幟大隊長），4 種 */
+    {
+        .levelId = 4, .name = "Level 4 - Roof Top",
+        .zombieBudget = 15, .spawnInterval = 220,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE, ZOMBIE_BUCKET },
+        .enemyCount = 4,
+        .bossType = ZOMBIE_FLAG, .bossHp = 1000,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 5 關「黎明前線」：全部種類（Boss=殭屍王），5 種 */
+    {
+        .levelId = 5, .name = "Level 5 - Final Showdown",
+        .zombieBudget = 18, .spawnInterval = 180,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE, ZOMBIE_BUCKET, ZOMBIE_BOSS },
+        .enemyCount = 5,
+        .bossType = ZOMBIE_BOSS, .bossHp = 1500,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
 };
 
 /* ===== 初始化 ===== */
@@ -139,7 +179,7 @@ void game_init(Game *g) {
 
     g->state = STATE_MENU;
     g->currentLevel = 1;
-    g->sun = 150;               /* 初始陽光（開局即可種一株豌豆射手＋一株向日葵） */
+    g->sun = 100;               /* 初始陽光（Daisy 平衡調整：100，較好起步） */
     g->selectedPlant = PLANT_NONE;
     g->zombiesKilled = 0;
     g->frameCount = 0;
@@ -175,7 +215,7 @@ void load_level(Game *g, int levelId) {
     for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
 
     g->currentLevel = levelId;
-    g->sun = 150;               /* 每關開始給 150 陽光（開局就能布署） */
+    g->sun = 100;               /* 每關開始給 100 陽光（Daisy 平衡調整） */
     g->zombiesKilled = 0;
     g->frameCount = 0;
     g->notice[0] = '\0';

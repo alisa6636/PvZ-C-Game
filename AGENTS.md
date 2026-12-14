@@ -82,6 +82,13 @@ test_logic.exe
 
 - ✅ `game.h` v1：棋盤/植物/殭屍/投射物/陽光/關卡 結構定義。
   - ⚠️ v1.1（`feature/game-balance`）：`Level.unlockable` 由 `[3]` 擴充為 `[4]`，1–5 關全部開放四種植物（向日葵/豌豆/堅果/櫻桃炸彈）。目前 `unlockable` 尚未在种植邏輯中強制檢查，之後新增植物再擴充並考慮是否實作關卡限制。
+  - ⚠️ v1.2（`feature/game-balance`）：`Level` 新增 `ZombieType enemies[5]` + `int enemyCount`（本關出現的敵人種類，第 1～5 關依序 1～5 種，Boss 算在其中），並保留 `bossType`。`objects.c` 的 `levelTable` 與 `logic.c` 的波次/Boss 生成改讀這兩個欄位，取代寫死的關卡規則。
+- ✅ `feature/game-balance`（整合分支）：已把隊友近期變整合併進 `feature/game-balance` 並通過全部測試——
+  - **Fayecat01 `origin/feature/objects`**：採用 `enemies[]`/`enemyCount`/`bossType` 關卡結構（見 game.h v1.2）。
+  - **Daisy `origin/feature/art-audio-assets`**：平衡調整——初始陽光 150→100；向日葵產陽間隔 450→480 幀、天上掉陽光 540→480 幀、陽光存在時間 600→750 幀；殭屍預算下調（10/15/20/25/30 → 6/9/12/15/18）、生成間隔拉長（300/250/200/150/120 → 360/300/260/220/180）。
+  - **保留我方數值**：`unlockable[4]`（四種植物全關卡開放）、Boss 血量 400/600/800/1000/1500。
+  - **關卡敵人 progression**（對齊 story 分支）：L1 旗幟｜L2 一般+鐵桶｜L3 +Cone｜L4 +鐵桶｜L5 全部；Boss 依關別為 旗幟/鐵桶/Cone/旗幟/殭屍王。
+  - `test_logic.c` 波次/Boss/敵人種類斷言已同步更新，47+ 項全數通過。
 - ✅ `feature/logic`：核心邏輯完成並通過測試——
   - 植物系統（種植、扣陽光、冷卻）
   - 殭屍系統（生成、移動、啃食）
