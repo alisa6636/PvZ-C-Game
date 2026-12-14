@@ -142,6 +142,14 @@ static void draw_text(SDL_Renderer *ren, int x, int y, const char *text, int sca
     }
 }
 
+/* 計算點陣列文字寬度（每個字元advance=6*scale，最後一字去掉尾部空白） */
+static int text_width(const char *s, int scale) {
+    int len = 0;
+    for (const char *p = s; *p; p++) len++;
+    if (len == 0) return 0;
+    return len * 6 * scale - scale;
+}
+
 /* Filled rectangle helper. */
 static void fill_rect(SDL_Renderer *ren, int x, int y, int w, int h, SDL_Color c) {
     SDL_Rect r = {x, y, w, h};
@@ -473,14 +481,32 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     snprintf(buf, sizeof(buf), "State: %s", stateText);
     draw_text(ren, 420, 43, buf, 2, color_rgba(255, 230, 140, 255));
 
-    /* seed packets */
-    int sx = PANEL_X;
-    int sy = BOARD_Y + 10;
-    draw_text(ren, sx, sy - 2, "Seeds", 2, color_rgba(240, 240, 220, 255));
-    sy += 22;
-    PlantType order[] = {PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB};
-    for (int i = 0; i < 4; i++) {
-        draw_seed_packet(ren, sx, sy + i * 60, 120, 50, order[i], g->selectedPlant == (int)order[i], g->sun);
+    /* seed packets（深綠底框，標題與種子欄水平置中） */
+    {
+        PlantType order[] = {PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB};
+        int pktW = 120, pktH = 50, pktGap = 60;
+
+        /* 底框：與右側面板底同寬（140），水平對齊面板 */
+        int frameW = WINDOW_W - PANEL_X - 10;   /* 140 */
+        int frameX = PANEL_X;
+        int frameY = BOARD_Y + 4;               /* 84 */
+        int frameH = 266;                        /* 84 → 350，包住標題＋4 張種子欄 */
+
+        /* 底框（深綠底＋淺綠邊）先畫，讓標題與種子欄疊在上面 */
+        fill_rect(ren, frameX, frameY, frameW, frameH, color_rgba(35, 55, 35, 210));
+        draw_rect(ren, frameX, frameY, frameW, frameH, color_rgba(150, 185, 120, 255));
+
+        /* 標題 "Seeds" 水平置中 */
+        const char *title = "Seeds";
+        int titleX = frameX + (frameW - text_width(title, 2)) / 2;
+        draw_text(ren, titleX, frameY + 6, title, 2, color_rgba(240, 240, 220, 255));
+
+        /* 4 張種子欄：水平置中；垂直位置維持 BOARD_Y+32（與 main.c 點判一致） */
+        int pktX = frameX + (frameW - pktW) / 2;
+        for (int i = 0; i < 4; i++) {
+            draw_seed_packet(ren, pktX, BOARD_Y + 32 + i * pktGap, pktW, pktH,
+                             order[i], g->selectedPlant == (int)order[i], g->sun);
+        }
     }
 
     /* controls hint（移到視窗右下角：加底框、標題、按鍵對齊） */
@@ -491,13 +517,16 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     /* 底框（深綠底＋淺綠邊） */
     fill_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(35, 55, 35, 210));
     draw_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(150, 185, 120, 255));
-    /* 標題 */
-    draw_text(ren, hx, hy, "CONTROLS", 1, color_rgba(255, 245, 180, 255));
-    /* 按鍵行：按鍵靠左、動作對齊（用空格補齊成兩欄） */
-    draw_text(ren, hx, hy + 18, "LMB   Plant",  1, color_rgba(225, 235, 215, 255));
-    draw_text(ren, hx, hy + 31, "RMB   Cancel", 1, color_rgba(225, 235, 215, 255));
-    draw_text(ren, hx, hy + 44, "1-4   Seed",   1, color_rgba(225, 235, 215, 255));
-    draw_text(ren, hx, hy + 57, "P     Pause",  1, color_rgba(225, 235, 215, 255));
+    /* 標題（水平置中於底框） */
+    int frameCenterX = hx + hw / 2;
+    const char *ctrlTitle = "CONTROLS";
+    draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, hy, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
+    /* 按鍵行：每行水平置中於底框 */
+    const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause"};
+    for (int i = 0; i < 4; i++) {
+        int ly = hy + 18 + i * 13;
+        draw_text(ren, frameCenterX - text_width(ctrlLines[i], 1) / 2, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
+    }
 }
 
 /* Dim the screen and show a centered message box. */

@@ -49,11 +49,13 @@ static const PlantType seed_order[] = {
 #define SEED_H 50
 #define SEED_GAP 60
 #define SEED_TOP (BOARD_Y + 32)   /* 與 render.c 的 sy 起算一致 */
+/* 種子欄水平置中於右側面板（面板寬 140，種子欄寬 120 → 左右各留 10） */
+#define SEED_X (PANEL_X + (WINDOW_W - PANEL_X - 10 - SEED_W) / 2)
 
 /* 滑鼠左鍵點到種子包：回傳選中的植物，沒點到回傳 PLANT_NONE */
 static PlantType seed_packet_at(int mx, int my) {
     for (int i = 0; i < SEED_COUNT; i++) {
-        int x = PANEL_X;
+        int x = SEED_X;
         int y = SEED_TOP + i * SEED_GAP;
         if (mx >= x && mx < x + SEED_W && my >= y && my < y + SEED_H) {
             return seed_order[i];
