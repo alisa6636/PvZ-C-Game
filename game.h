@@ -110,6 +110,8 @@ typedef struct {
     char name[64];                /* 關卡名稱（劇情分支填入） */
     int  zombieBudget;            /* 本關殭屍總數 */
     int  spawnInterval;           /* 殭屍生成間隔（影格） */
+    ZombieType enemies[5];        /* 本關出現的敵人種類（第 1 關 1 種 … 第 5 關 5 種，Boss 算在其中） */
+    int  enemyCount;              /* enemies 有效筆數（1~5） */
     ZombieType bossType;          /* 本關 Boss */
     int  bossHp;                  /* Boss 血量 */
     PlantType unlockable[3];      /* 本關可使用的植物 */

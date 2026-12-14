@@ -93,7 +93,11 @@ test_logic.exe
   - 5 關關卡設定（殭屍預算、生成間隔、Boss 血量、可用植物）
   - `game_init` / `load_level` / `plant_name` / `zombie_name`
   - 新增 `plant_template` / `zombie_template` 查詢函式（`game.h` 已同步宣告，供 logic / art-audio 取用物件屬性）
+  - 關卡敵人設定對齊 `feature/story` 規則「第 1～5 關依序出現 1～5 種敵人（Boss 算在其中）」：
+    `game.h` 的 `Level` 新增 `ZombieType enemies[5]` + `int enemyCount`；`objects.c` 每關填入對應種類
+    （L1 旗幟｜L2 一般+鐵桶｜L3 +Cone｜L4 +鐵桶｜L5 全部）與 `bossType`（旗幟/鐵桶/Cone/旗幟/殭屍王）
   - ⚠️ 整合注意：`feature/logic` 的 `logic.c` 內有**暫時的** `game_init` / `load_level` / `plant_name` / `zombie_name` 實作，合併時須刪除，改用 `objects.c` 的版本
+  - ⚠️ 整合注意：`logic.c` 目前用**硬編碼**規則決定每波殭屍種類，尚未讀取 `Level.enemies[]`；對齊時可改為依 `enemies[]`/`enemyCount` 生成
 - ⏳ `feature/art-audio`：待開始（需先裝 SDL2）。
 - ⏳ `feature/story`：等待劇情腳本。
 
