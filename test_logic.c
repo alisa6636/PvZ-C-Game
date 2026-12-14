@@ -239,21 +239,44 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
     CHECK(waveCount == 5, "1350 幀已生成 5 隻（證明生成間隔越打越短）");
 
-    /* 9. 旗幟殭屍：波次中間出現（第 1 關預算 10 → 第 5 隻為旗幟） */
+    /* 9. 第 1-2 關只出一般殭屍（劇情節奏：旗幟第 3 關才登場） */
     load_level(&g, 1);
     for (int f = 0; f < 1500; f++) update_playing(&g);
+    bool hasSpecial = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type != ZOMBIE_NORMAL) hasSpecial = true;
+    CHECK(!hasSpecial, "第 1 關：只出現一般殭屍");
+
+    load_level(&g, 2);
+    for (int f = 0; f < 1750; f++) update_playing(&g);
+    hasSpecial = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type != ZOMBIE_NORMAL) hasSpecial = true;
+    CHECK(!hasSpecial, "第 2 關：只出現一般殭屍");
+
+    /* 10. 第 3 關引入旗幟殭屍（每 3 隻 1 隻） */
+    load_level(&g, 3);
+    for (int f = 0; f < 3200; f++) update_playing(&g);
     bool hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
-    CHECK(hasFlag, "第 1 關：波次中間出現旗幟殭屍");
+    CHECK(hasFlag, "第 3 關：出現旗幟殭屍");
 
-    /* 10. 旗幟殭屍修正驗證：第 2 關預算 15（舊版 ==50 永遠觸發不了） */
-    load_level(&g, 2);
-    for (int f = 0; f < 1750; f++) update_playing(&g);
-    hasFlag = false;
+    /* 10b. 第 4 關引入錐形殭屍（每 4 隻 1 隻） */
+    load_level(&g, 4);
+    for (int f = 0; f < 3000; f++) update_playing(&g);
+    bool hasCone = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
-        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
-    CHECK(hasFlag, "第 2 關：預算 15 也能出現旗幟殭屍（修正驗證）");
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_CONE) hasCone = true;
+    CHECK(hasCone, "第 4 關：出現錐形殭屍");
+
+    /* 10c. 第 5 關引入鐵桶殭屍（每 5 隻 1 隻） */
+    load_level(&g, 5);
+    for (int f = 0; f < 2900; f++) update_playing(&g);
+    bool hasBucket = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BUCKET) hasBucket = true;
+    CHECK(hasBucket, "第 5 關：出現鐵桶殭屍");
 
     /* 11. Boss 生成與過關判定 */
     load_level(&g, 1);

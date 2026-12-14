@@ -526,14 +526,13 @@ void update_playing(Game *g) {
     }
 
     if (spawnThisFrame) {
+        /* 依關卡進度決定殭屍種類，與劇情台詞的登場節奏一致：
+         * 第 1-2 關只出一般殭屍；第 3 關引入旗幟（每 3 隻 1 隻）；
+         * 第 4 關引入錐形（每 4 隻 1 隻）；第 5 關引入鐵桶（每 5 隻 1 隻）。 */
         ZombieType t = ZOMBIE_NORMAL;
-        /* 依關卡進度決定種類（waveSpawned 從 1 起算） */
-        int progress = waveSpawned * 100 / lv->zombieBudget;
-        if (g->currentLevel >= 2 && progress > 30) t = ZOMBIE_CONE;
-        if (g->currentLevel >= 3 && progress > 60) t = ZOMBIE_BUCKET;
-        /* 旗幟殭屍：波次中間固定出一隻
-         * （修正：舊寫法 progress == 50 在預算 15、25 時永遠湊不到，旗幟殭屍不會出現） */
-        if (waveSpawned == lv->zombieBudget / 2) t = ZOMBIE_FLAG;
+        if (g->currentLevel >= 3 && waveSpawned % 3 == 0) t = ZOMBIE_FLAG;
+        if (g->currentLevel >= 4 && waveSpawned % 4 == 0) t = ZOMBIE_CONE;
+        if (g->currentLevel >= 5 && waveSpawned % 5 == 0) t = ZOMBIE_BUCKET;
 
         int row = rand() % ROWS;
         spawn_zombie(g, t, row);
