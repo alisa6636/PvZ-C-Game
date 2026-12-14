@@ -452,7 +452,7 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
 
     /* top bar */
     fill_rect(ren, 0, 0, WINDOW_W, 70, color_rgba(45, 70, 45, 240));
-    draw_text(ren, 16, 10, "Plants vs Zombies (C/SDL2)", 2, color_rgba(240, 245, 220, 255));
+    draw_text(ren, 16, 10, "Plants vs Zombies", 2, color_rgba(240, 245, 220, 255));
 
     /* sun counter */
     fill_rect(ren, 16, 36, 120, 28, color_rgba(80, 70, 30, 255));
