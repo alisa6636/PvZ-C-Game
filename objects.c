@@ -112,15 +112,15 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
  * unlockable：本關可使用的植物（3 種）。 */
 static const Level levelTable[MAX_LEVELS] = {
-    { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 200,
+    { 1, "Level 1 - Front Lawn",       6, 360, ZOMBIE_BOSS, 200,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_CHERRY_BOMB } },
-    { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 300,
+    { 2, "Level 2 - Night Fog",        9, 300, ZOMBIE_BOSS, 300,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 400,
+    { 3, "Level 3 - Pool Side",       12, 260, ZOMBIE_BOSS, 400,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 500,
+    { 4, "Level 4 - Roof Top",        15, 220, ZOMBIE_BOSS, 500,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 800,
+    { 5, "Level 5 - Final Showdown",  18, 180, ZOMBIE_BOSS, 800,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
 };
 
@@ -138,7 +138,7 @@ void game_init(Game *g) {
 
     g->state = STATE_MENU;
     g->currentLevel = 1;
-    g->sun = 50;                /* 初始陽光 */
+    g->sun = 100;               /* 初始陽光（調高，較好起步） */
     g->selectedPlant = PLANT_NONE;
     g->zombiesKilled = 0;
     g->frameCount = 0;
