@@ -483,11 +483,21 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
         draw_seed_packet(ren, sx, sy + i * 60, 120, 50, order[i], g->selectedPlant == (int)order[i], g->sun);
     }
 
-    /* controls hint */
-    draw_text(ren, PANEL_X, BOARD_Y + 280, "LClick place", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 292, "RClick cancel", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 304, "1-4 select seed", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 316, "P pause", 1, color_rgba(220, 230, 210, 255));
+    /* controls hint（右側面板：加底框、標題、按鍵對齊，並比種子欄右移一點） */
+    int hx = PANEL_X + 12;            /* 比種子欄再右移一點 */
+    int hy = BOARD_Y + 272;
+    int hw = 124;
+    int hh = 74;
+    /* 底框（深綠底＋淺綠邊） */
+    fill_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(35, 55, 35, 210));
+    draw_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(150, 185, 120, 255));
+    /* 標題 */
+    draw_text(ren, hx, hy, "CONTROLS", 1, color_rgba(255, 245, 180, 255));
+    /* 按鍵行：按鍵靠左、動作對齊（用空格補齊成兩欄） */
+    draw_text(ren, hx, hy + 18, "LMB   Plant",  1, color_rgba(225, 235, 215, 255));
+    draw_text(ren, hx, hy + 31, "RMB   Cancel", 1, color_rgba(225, 235, 215, 255));
+    draw_text(ren, hx, hy + 44, "1-4   Seed",   1, color_rgba(225, 235, 215, 255));
+    draw_text(ren, hx, hy + 57, "P     Pause",  1, color_rgba(225, 235, 215, 255));
 }
 
 /* Dim the screen and show a centered message box. */
