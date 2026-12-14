@@ -112,7 +112,7 @@ int main(void) {
     load_level(&g, 1);
     g.sun = 500;
     spawn_zombie(&g, ZOMBIE_NORMAL, 0);
-    g.zombies[0].x = 2 * CELL_W + 10;   /* 站在第 0 列、第 2 欄 */
+    g.zombies[0].x = 2 * CELL_W + 10;   /* 腳趾(170+40=210)踩在第 0 列、第 2 欄 */
     place_plant(&g, PLANT_SUNFLOWER, 0, 2);
     bool plantedOnZombie = false;
     for (int i = 0; i < MAX_PLANTS; i++)
@@ -128,6 +128,27 @@ int main(void) {
             plantedNextToZombie = true;
     CHECK(plantedNextToZombie, "殭屍旁邊的格子仍可正常种植");
     CHECK(g.sun == 450, "正常种植後正確扣 50 陽光");
+
+    /* 1c. 腳趾判定：z->x 在第 0 欄尾端，但腳趾已踩進第 1 欄
+     *     （舊判定用 z->x 會誤擋第 0 欄；新判定用腳趾才符合畫面） */
+    load_level(&g, 1);
+    g.sun = 500;
+    spawn_zombie(&g, ZOMBIE_NORMAL, 0);
+    g.zombies[0].x = CELL_W - 1;   /* x=79：腳趾(79+40=119)在第 1 欄 */
+    place_plant(&g, PLANT_SUNFLOWER, 0, 0);
+    bool footCol0 = false;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].row == 0 && g.plants[i].col == 0)
+            footCol0 = true;
+    CHECK(footCol0, "腳趾不在第 0 欄時，第 0 欄可以种植（舊判定會誤擋）");
+    CHECK(g.sun == 450, "第 0 欄种植成功扣 50 陽光");
+    place_plant(&g, PLANT_SUNFLOWER, 0, 1);
+    bool footCol1 = false;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].row == 0 && g.plants[i].col == 1)
+            footCol1 = true;
+    CHECK(!footCol1, "腳趾踩進第 1 欄時，第 1 欄不能种植");
+    CHECK(g.sun == 450, "第 1 欄种植失敗後陽光不變");
 
     /* 2. 無效列的殭屍應該被忽略（不 crash、不建立） */
     int zCountBefore = 0;
@@ -185,7 +206,7 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES && found < 3; i++)
         if (g.zombies[i].active) zs[found++] = &g.zombies[i];
     CHECK(found == 3, "3 隻殭屍生成成功");
-    for (int k = 0; k < 3; k++) zs[k]->x = 4 * CELL_W + 40;  /* 堅果格子內 */
+    for (int k = 0; k < 3; k++) zs[k]->x = 4 * CELL_W + 20;  /* 腳趾(340+40=380)落在堅果格子內 */
 
     update_playing(&g);   /* 跑 1 幀 */
     CHECK(nut->hp == 1997, "3 隻一起啃：HP 2000→1997（各扣 1）");
@@ -299,7 +320,7 @@ int main(void) {
     g.sun = 500;
     place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
     spawn_zombie(&g, ZOMBIE_BUCKET, 2);
-    g.zombies[0].x = 3 * CELL_W + 40;   /* 炸彈格內（第 3 欄）、爆炸範圍中 */
+    g.zombies[0].x = 3 * CELL_W + 40;   /* 腳趾(280+40=320)落在爆炸範圍 160~400 內 */
     for (int f = 0; f < 70; f++) update_playing(&g);
     CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（600 傷害 < 700 總血）");
     CHECK(g.zombies[0].hp == 100, "鐵桶殭屍炸後剩 100 血（防具 500 全破 + 本體扣 100）");
@@ -310,7 +331,7 @@ int main(void) {
     g.sun = 500;
     place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
     spawn_zombie(&g, ZOMBIE_NORMAL, 2);
-    g.zombies[0].x = 3 * CELL_W + 40;   /* 與櫻桃同一格 */
+    g.zombies[0].x = 3 * CELL_W;   /* 腳趾(240+40=280)踩在櫻桃格內 */
     for (int f = 0; f < 70; f++) update_playing(&g);
     bool cherryGone = true;
     for (int i = 0; i < MAX_PLANTS; i++)

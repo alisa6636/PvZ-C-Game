@@ -33,14 +33,22 @@ static bool is_cell_empty(Game *g, int row, int col) {
     return true;
 }
 
-/* 檢查指定格子上是否有「活的殭屍」站著。
- * 殭屍的 x 是棋盤本地像素座標（連續移動），換算成欄位後比對。
+/* 殭屍「腳趾」的棋盤本地 x 座標。
+ * 繪製時殭屍圖形以 (z->x + CELL_W/2) 為中心、腳畫在中心正下方，
+ * 所以「站在哪一格」要用腳趾位置判定，而不是 z->x 本身
+ * （z->x 約在殭屍手部/身體左側，會比實際腳的位置偏左半格）。 */
+static int zombie_foot_x(const Zombie *z) {
+    return (int)z->x + CELL_W / 2;
+}
+
+/* 檢查指定格子上是否有「活的殭屍」用腳踩著。
+ * 以腳趾座標換算成欄位後比對：腳趾落在該欄才算「站在」該格。
  * 用途：place_plant 擋掉「種在殭屍腳下」的操作，避免白白耗陽光。 */
 static bool is_zombie_on_cell(Game *g, int row, int col) {
     for (int i = 0; i < MAX_ZOMBIES; i++) {
         Zombie *z = &g->zombies[i];
         if (!z->active || z->row != row) continue;
-        int zx = (int)z->x;
+        int zx = zombie_foot_x(z);
         if (zx >= col * CELL_W && zx < (col + 1) * CELL_W) {
             return true;
         }
@@ -346,7 +354,8 @@ void update_playing(Game *g) {
                     Zombie *z = &g->zombies[j];
                     if (!z->active) continue;
                     if (z->row < minRow || z->row > maxRow) continue;
-                    if (z->x < minX || z->x > maxX) continue;
+                    int footX = zombie_foot_x(z);
+                    if (footX < minX || footX > maxX) continue;
 
                     /* 範圍傷害：先扣防具再扣血 */
                     int dmg = 600;
@@ -421,10 +430,11 @@ void update_playing(Game *g) {
             if (!p->active || p->row != z->row) continue;
             /* 櫻桃炸彈是炸藥，殭屍無法啃食（引信結束必定爆炸） */
             if (p->type == PLANT_CHERRY_BOMB) continue;
-            /* 殭屍 x 座標落在該植物格子內 */
+            /* 殭屍腳趾座標落在該植物格子內（腳踩到才啃） */
             int pLeft = p->col * CELL_W;
             int pRight = pLeft + CELL_W;
-            if ((int)z->x >= pLeft && (int)z->x < pRight) {
+            int footX = zombie_foot_x(z);
+            if (footX >= pLeft && footX < pRight) {
                 target = p;
                 targetCol = p->col;
                 break;
