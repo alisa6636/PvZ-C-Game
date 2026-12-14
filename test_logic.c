@@ -91,7 +91,7 @@ int main(void) {
     int zAfter = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zAfter++;
     printf("爆炸後: 存活殭屍=%d, 擊殺數=%d\n", zAfter, g.zombiesKilled);
-    printf("  → 櫻桃炸彈 3x3 範圍傷害 600，普通殭屍(200hp)應被秒殺 %s\n",
+    printf("  → 櫻桃炸彈 3x3 範圍傷害 400，普通殭屍(200hp)應被秒殺 %s\n",
            (zAfter < zBefore ? "✓" : "✗"));
 
     /* ===== 邊界測試 ===== */
@@ -315,16 +315,16 @@ int main(void) {
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) boss2++;
     CHECK(boss2 == 1, "演出結束後 Boss 才真正生成");
 
-    /* 13. 櫻桃炸彈調弱驗證：600 傷害 → 鐵桶(200血+500防具)炸後剩 100 血存活 */
+    /* 13. 櫻桃炸彈調弱驗證：400 傷害 → 鐵桶(200血+500防具)炸後防具剩 100、本體 200 存活 */
     load_level(&g, 1);
     g.sun = 500;
     place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
     spawn_zombie(&g, ZOMBIE_BUCKET, 2);
     g.zombies[0].x = 3 * CELL_W + 40;   /* 腳趾(280+40=320)落在爆炸範圍 160~400 內 */
     for (int f = 0; f < 70; f++) update_playing(&g);
-    CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（600 傷害 < 700 總血）");
-    CHECK(g.zombies[0].hp == 100, "鐵桶殭屍炸後剩 100 血（防具 500 全破 + 本體扣 100）");
-    CHECK(g.zombies[0].armorHp == 0, "鐵桶防具被炸毀（armorHp=0）");
+    CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（400 傷害 < 700 總血）");
+    CHECK(g.zombies[0].hp == 200, "鐵桶殭屍炸後本體 200 血（防具尚未全破）");
+    CHECK(g.zombies[0].armorHp == 100, "鐵桶防具被炸剩 100（armorHp=100）");
 
     /* 14. 殭屍站在櫻桃格上：不能吃掉櫻桃，櫻桃照常爆炸並炸死殭屍 */
     load_level(&g, 1);

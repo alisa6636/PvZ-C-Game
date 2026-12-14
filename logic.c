@@ -342,9 +342,9 @@ void update_playing(Game *g) {
             if (p->cooldown > 0) {
                 p->cooldown--;
             } else {
-                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 600 傷害
-                 * （原 1800 太強：秒殺一切；600 可秒一般/旗幟/路障，
-                 *   但鐵桶(700血)與第 5 關 Boss(800血)會存活） */
+                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 400 傷害
+                 * （原 1800 太強：秒殺一切；600 可秒一般/旗幟/路障但鐵桶炸不死；
+                 *   400 連普通殭屍(200hp)都炸不死，只剩重傷效果） */
                 int minRow = p->row - 1, maxRow = p->row + 1;
                 int minCol = p->col - 1, maxCol = p->col + 1;
                 float minX = (float)(minCol * CELL_W);
@@ -358,7 +358,7 @@ void update_playing(Game *g) {
                     if (footX < minX || footX > maxX) continue;
 
                     /* 範圍傷害：先扣防具再扣血 */
-                    int dmg = 600;
+                    int dmg = 400;
                     if (z->armorHp > 0) {
                         z->armorHp -= dmg;
                         if (z->armorHp < 0) { z->hp += z->armorHp; z->armorHp = 0; }
