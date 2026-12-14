@@ -166,12 +166,21 @@ static void handle_story_key(Game *g, SDL_Keycode key) {
     }
 }
 
-/* 處理 STATE_MENU 的鍵盤：ENTER 開始第 1 關 */
+/* 處理 STATE_MENU 的鍵盤：ENTER 開始第 1 關；數字鍵 1~5 直接進入該關（測試用） */
 static void handle_menu_key(Game *g, SDL_Keycode key) {
     if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
         load_level(g, 1);
         show_story(g, 1);
         play_sound("start");
+        return;
+    }
+    /* 數字鍵 1~5：直接跳到指定關卡（方便測試後期關卡） */
+    if (key >= SDLK_1 && key <= SDLK_5) {
+        int lv = key - SDLK_0;   /* SDLK_1=49, SDLK_0=48 → 相減得 1~5 */
+        if (select_level(g, lv)) {
+            show_story(g, lv);
+            play_sound("start");
+        }
     }
 }
 
