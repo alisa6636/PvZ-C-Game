@@ -78,20 +78,20 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
         .damage = 1,
     },
 
-    /* Cone 頭殭屍：200 血 + 370 防具（ Cone 頭吸收） */
+    /* Cone 頭殭屍：200 血 + 160 防具（Cone 頭吸收；原 370 太硬，調弱） */
     [ZOMBIE_CONE] = {
         .type = ZOMBIE_CONE,
         .hp = 200, .maxHp = 200,
-        .armorHp = 370,
+        .armorHp = 160,
         .speed = 0.2f,
         .damage = 1,
     },
 
-    /* 鐵桶殭屍：200 血 + 1100 防具（鐵桶吸收） */
+    /* 鐵桶殭屍：200 血 + 500 防具（鐵桶吸收；原 1100 太硬，調弱） */
     [ZOMBIE_BUCKET] = {
         .type = ZOMBIE_BUCKET,
         .hp = 200, .maxHp = 200,
-        .armorHp = 1100,
+        .armorHp = 500,
         .speed = 0.2f,
         .damage = 1,
     },

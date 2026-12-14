@@ -231,13 +231,13 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
             break;
         case ZOMBIE_CONE:
             z->hp = z->maxHp = 200;
-            z->armorHp = 370;
+            z->armorHp = 160;   /* 調弱：370 → 160（與 objects.c 同步） */
             z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
         case ZOMBIE_BUCKET:
             z->hp = z->maxHp = 200;
-            z->armorHp = 1100;
+            z->armorHp = 500;   /* 調弱：1100 → 500（與 objects.c 同步） */
             z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
