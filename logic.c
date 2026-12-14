@@ -98,7 +98,7 @@ int plant_cost(PlantType t) {
         case PLANT_SUNFLOWER:   return 50;
         case PLANT_PEA_SHOOTER: return 100;
         case PLANT_WALL_NUT:    return 50;
-        case PLANT_CHERRY_BOMB: return 150;
+        case PLANT_CHERRY_BOMB: return 200;
         default:                return -1;
     }
 }
@@ -334,7 +334,9 @@ void update_playing(Game *g) {
             if (p->cooldown > 0) {
                 p->cooldown--;
             } else {
-                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 1800 傷害 */
+                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 600 傷害
+                 * （原 1800 太強：秒殺一切；600 可秒一般/旗幟/路障，
+                 *   但鐵桶(700血)與第 5 關 Boss(800血)會存活） */
                 int minRow = p->row - 1, maxRow = p->row + 1;
                 int minCol = p->col - 1, maxCol = p->col + 1;
                 float minX = (float)(minCol * CELL_W);
@@ -347,7 +349,7 @@ void update_playing(Game *g) {
                     if (z->x < minX || z->x > maxX) continue;
 
                     /* 範圍傷害：先扣防具再扣血 */
-                    int dmg = 1800;
+                    int dmg = 600;
                     if (z->armorHp > 0) {
                         z->armorHp -= dmg;
                         if (z->armorHp < 0) { z->hp += z->armorHp; z->armorHp = 0; }
@@ -417,6 +419,8 @@ void update_playing(Game *g) {
         for (int j = 0; j < MAX_PLANTS; j++) {
             Plant *p = &g->plants[j];
             if (!p->active || p->row != z->row) continue;
+            /* 櫻桃炸彈是炸藥，殭屍無法啃食（引信結束必定爆炸） */
+            if (p->type == PLANT_CHERRY_BOMB) continue;
             /* 殭屍 x 座標落在該植物格子內 */
             int pLeft = p->col * CELL_W;
             int pRight = pLeft + CELL_W;

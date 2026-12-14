@@ -44,12 +44,13 @@ static const Plant plantTable[PLANT_COUNT] = {
         .cost = 50,
     },
 
-    /* 櫻桃炸彈：放下後 60 幀（1 秒）引信引爆、範圍爆炸後消失、造價 150 */
+    /* 櫻桃炸彈：放下後 60 幀（1 秒）引信引爆、範圍爆炸後消失、造價 200
+     * （原 150 太便宜、範圍傷害又高，調升造價；殭屍無法啃食炸彈） */
     [PLANT_CHERRY_BOMB] = {
         .type = PLANT_CHERRY_BOMB,
         .hp = 1, .maxHp = 1,
         .cooldown = 60,
-        .cost = 150,
+        .cost = 200,
     },
 };
 

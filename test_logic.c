@@ -91,7 +91,7 @@ int main(void) {
     int zAfter = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zAfter++;
     printf("爆炸後: 存活殭屍=%d, 擊殺數=%d\n", zAfter, g.zombiesKilled);
-    printf("  → 櫻桃炸彈 3x3 範圍傷害 1800，普通殭屍(200hp)應被秒殺 %s\n",
+    printf("  → 櫻桃炸彈 3x3 範圍傷害 600，普通殭屍(200hp)應被秒殺 %s\n",
            (zAfter < zBefore ? "✓" : "✗"));
 
     /* ===== 邊界測試 ===== */
@@ -200,7 +200,7 @@ int main(void) {
     CHECK(plant_cost(PLANT_SUNFLOWER) == 50,  "plant_cost: 向日葵=50");
     CHECK(plant_cost(PLANT_PEA_SHOOTER) == 100, "plant_cost: 豌豆射手=100");
     CHECK(plant_cost(PLANT_WALL_NUT) == 50,   "plant_cost: 堅果=50");
-    CHECK(plant_cost(PLANT_CHERRY_BOMB) == 150, "plant_cost: 櫻桃炸彈=150");
+    CHECK(plant_cost(PLANT_CHERRY_BOMB) == 200, "plant_cost: 櫻桃炸彈=200");
     CHECK(plant_cost(PLANT_NONE) == -1,       "plant_cost: 無效植物回傳 -1");
 
     /* 8. 波次生成數量由 frameCount 推算（第 1 關：間隔隨進度縮短） */
@@ -283,6 +283,30 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) boss2++;
     CHECK(boss2 == 1, "演出結束後 Boss 才真正生成");
+
+    /* 13. 櫻桃炸彈調弱驗證：600 傷害 → 鐵桶(200血+500防具)炸後剩 100 血存活 */
+    load_level(&g, 1);
+    g.sun = 500;
+    place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
+    spawn_zombie(&g, ZOMBIE_BUCKET, 2);
+    g.zombies[0].x = 3 * CELL_W + 40;   /* 炸彈格內（第 3 欄）、爆炸範圍中 */
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（600 傷害 < 700 總血）");
+    CHECK(g.zombies[0].hp == 100, "鐵桶殭屍炸後剩 100 血（防具 500 全破 + 本體扣 100）");
+    CHECK(g.zombies[0].armorHp == 0, "鐵桶防具被炸毀（armorHp=0）");
+
+    /* 14. 殭屍站在櫻桃格上：不能吃掉櫻桃，櫻桃照常爆炸並炸死殭屍 */
+    load_level(&g, 1);
+    g.sun = 500;
+    place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
+    spawn_zombie(&g, ZOMBIE_NORMAL, 2);
+    g.zombies[0].x = 3 * CELL_W + 40;   /* 與櫻桃同一格 */
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    bool cherryGone = true;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].type == PLANT_CHERRY_BOMB) cherryGone = false;
+    CHECK(cherryGone, "殭屍站在櫻桃格上，櫻桃仍會爆炸（不會被吃掉）");
+    CHECK(!g.zombies[0].active, "爆炸炸死同格的普通殭屍");
 
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
