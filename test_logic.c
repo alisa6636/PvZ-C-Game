@@ -339,6 +339,27 @@ int main(void) {
     CHECK(cherryGone, "殭屍站在櫻桃格上，櫻桃仍會爆炸（不會被吃掉）");
     CHECK(!g.zombies[0].active, "爆炸炸死同格的普通殭屍");
 
+    /* 15. 擊殺獎勵：第 4 關以後擊殺殭屍給陽光（10 點），前 3 關不給 */
+    /* 15a. 第 1 關：擊殺不給陽光（維持原版） */
+    load_level(&g, 1);
+    g.sun = 1000;
+    place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);   /* 扣 200 → 800 */
+    spawn_zombie(&g, ZOMBIE_NORMAL, 2);
+    g.zombies[0].x = 4 * CELL_W;                 /* 腳趾在第 4 欄＝櫻桃右側十字格 */
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    CHECK(!g.zombies[0].active, "第 1 關：櫻桃炸死普通殭屍");
+    CHECK(g.sun == 800, "第 1 關：擊殺不給陽光（sun 維持 800）");
+
+    /* 15b. 第 4 關：擊殺給 10 點陽光 */
+    load_level(&g, 4);
+    g.sun = 1000;
+    place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);   /* 扣 200 → 800 */
+    spawn_zombie(&g, ZOMBIE_NORMAL, 2);
+    g.zombies[0].x = 4 * CELL_W;
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    CHECK(!g.zombies[0].active, "第 4 關：櫻桃炸死普通殭屍");
+    CHECK(g.sun == 810, "第 4 關：擊殺給 10 點陽光（sun 800→810）");
+
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
     return failures == 0 ? 0 : 1;

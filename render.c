@@ -426,8 +426,9 @@ static void draw_suns(SDL_Renderer *ren, const Game *g) {
 
 /* Draw one seed packet in the right panel. */
 static void draw_seed_packet(SDL_Renderer *ren, int x, int y, int w, int h, PlantType t, bool selected, int sunAmount) {
-    const int costs[] = {0, 50, 100, 50, 150};
-    int cost = (t >= 0 && t < PLANT_COUNT) ? costs[t] : 0;
+    /* 造價直接取用 logic/objects 的 plant_cost()，避免與資料表不同步 */
+    int cost = plant_cost(t);
+    if (cost < 0) cost = 0;
     bool affordable = sunAmount >= cost;
     SDL_Color base = plant_color(t);
     if (!affordable) { base.r /= 2; base.g /= 2; base.b /= 2; }
