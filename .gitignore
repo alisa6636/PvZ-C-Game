@@ -7,6 +7,7 @@ opencode.json
 *.pdb
 *.dll
 build/
+debug.log
 
 # 在地編譯腳本（含機器特定路徑，不進倉庫）
 build_test.bat
