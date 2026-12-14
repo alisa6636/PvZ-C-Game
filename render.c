@@ -375,7 +375,7 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
     /* hp bars */
     draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
     if (z->armorHp > 0) {
-        /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 500）。
+        /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 300）。
          * 舊寫法寫死 100/200，防具高於上限時條會永遠顯示滿格，
          * 玩家看不到防具被扣血，誤以為豌豆打不到 */
         const Zombie *tpl = zombie_template(z->type);

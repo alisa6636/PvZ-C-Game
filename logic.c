@@ -245,7 +245,7 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
             break;
         case ZOMBIE_BUCKET:
             z->hp = z->maxHp = 200;
-            z->armorHp = 500;   /* 調弱：1100 → 500（與 objects.c 同步） */
+            z->armorHp = 300;   /* 調弱：1100 → 500 → 300（與 objects.c 同步） */
             z->speed = 0.12f;   /* 放慢：0.2 → 0.12 */
             z->damage = 1;
             break;
@@ -338,24 +338,23 @@ void update_playing(Game *g) {
             }
         }
         else if (p->type == PLANT_CHERRY_BOMB) {
-            /* 櫻桃炸彈：引信倒數，歸零後 3x3 範圍爆炸 */
+            /* 櫻桃炸彈：引信倒數，歸零後十字範圍爆炸 */
             if (p->cooldown > 0) {
                 p->cooldown--;
             } else {
-                /* 爆炸：對 3x3 範圍（列±1、欄±1）內所有殭屍造成 400 傷害
-                 * （原 1800 太強：秒殺一切；600 可秒一般/旗幟/路障但鐵桶炸不死；
-                 *   400 連普通殭屍(200hp)都炸不死，只剩重傷效果） */
-                int minRow = p->row - 1, maxRow = p->row + 1;
-                int minCol = p->col - 1, maxCol = p->col + 1;
-                float minX = (float)(minCol * CELL_W);
-                float maxX = (float)((maxCol + 1) * CELL_W);
-
+                /* 爆炸：十字範圍＝櫻桃所在格＋上下左右四格（不含對角），
+                 * 對範圍內所有殭屍造成 400 傷害。
+                 * （原 3x3 九宮格太廣；十字只影響同列/同行相鄰格） */
                 for (int j = 0; j < MAX_ZOMBIES; j++) {
                     Zombie *z = &g->zombies[j];
                     if (!z->active) continue;
-                    if (z->row < minRow || z->row > maxRow) continue;
                     int footX = zombie_foot_x(z);
-                    if (footX < minX || footX > maxX) continue;
+                    int zCol = footX / CELL_W;          /* 腳趾落在哪一欄 */
+                    int dRow = z->row - p->row;
+                    int dCol = zCol - p->col;
+                    bool near = (dRow >= -1 && dRow <= 1) && (dCol >= -1 && dCol <= 1);
+                    bool cross = (dRow == 0) || (dCol == 0);  /* 同列或同行才是十字，排除對角 */
+                    if (!near || !cross) continue;
 
                     /* 範圍傷害：先扣防具再扣血 */
                     int dmg = 400;

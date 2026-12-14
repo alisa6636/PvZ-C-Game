@@ -315,16 +315,16 @@ int main(void) {
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) boss2++;
     CHECK(boss2 == 1, "演出結束後 Boss 才真正生成");
 
-    /* 13. 櫻桃炸彈調弱驗證：400 傷害 → 鐵桶(200血+500防具)炸後防具剩 100、本體 200 存活 */
+    /* 13. 櫻桃炸彈調弱驗證：400 傷害 → 鐵桶(200血+300防具)炸後防具全破、本體剩 100 血存活 */
     load_level(&g, 1);
     g.sun = 500;
     place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);
     spawn_zombie(&g, ZOMBIE_BUCKET, 2);
-    g.zombies[0].x = 3 * CELL_W + 40;   /* 腳趾(280+40=320)落在爆炸範圍 160~400 內 */
+    g.zombies[0].x = 3 * CELL_W + 40;   /* 腳趾(280+40=320)在第 4 欄＝櫻桃右側十字格 */
     for (int f = 0; f < 70; f++) update_playing(&g);
-    CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（400 傷害 < 700 總血）");
-    CHECK(g.zombies[0].hp == 200, "鐵桶殭屍炸後本體 200 血（防具尚未全破）");
-    CHECK(g.zombies[0].armorHp == 100, "鐵桶防具被炸剩 100（armorHp=100）");
+    CHECK(g.zombies[0].active, "櫻桃炸不死的鐵桶殭屍（400 傷害 < 500 總血）");
+    CHECK(g.zombies[0].hp == 100, "鐵桶殭屍炸後剩 100 血（防具 300 全破＋溢出 100 扣本體）");
+    CHECK(g.zombies[0].armorHp == 0, "鐵桶防具被炸毀（armorHp=0）");
 
     /* 14. 殭屍站在櫻桃格上：不能吃掉櫻桃，櫻桃照常爆炸並炸死殭屍 */
     load_level(&g, 1);
