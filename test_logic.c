@@ -108,6 +108,27 @@ int main(void) {
     CHECK(!planted, "陽光不足(0)時种植失敗");
     CHECK(g.sun == 0, "种植失敗後陽光不變");
 
+    /* 1b. 殭屍站在格子上時不能种植，且不扣陽光 */
+    load_level(&g, 1);
+    g.sun = 500;
+    spawn_zombie(&g, ZOMBIE_NORMAL, 0);
+    g.zombies[0].x = 2 * CELL_W + 10;   /* 站在第 0 列、第 2 欄 */
+    place_plant(&g, PLANT_SUNFLOWER, 0, 2);
+    bool plantedOnZombie = false;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].row == 0 && g.plants[i].col == 2)
+            plantedOnZombie = true;
+    CHECK(!plantedOnZombie, "殭屍站著的格子不能种植");
+    CHECK(g.sun == 500, "殭屍格子种植失敗後陽光不變");
+    /* 對照組：同一列沒有殭屍的格子（第 5 欄）可以正常种 */
+    place_plant(&g, PLANT_SUNFLOWER, 0, 5);
+    bool plantedNextToZombie = false;
+    for (int i = 0; i < MAX_PLANTS; i++)
+        if (g.plants[i].active && g.plants[i].row == 0 && g.plants[i].col == 5)
+            plantedNextToZombie = true;
+    CHECK(plantedNextToZombie, "殭屍旁邊的格子仍可正常种植");
+    CHECK(g.sun == 450, "正常种植後正確扣 50 陽光");
+
     /* 2. 無效列的殭屍應該被忽略（不 crash、不建立） */
     int zCountBefore = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) zCountBefore++;

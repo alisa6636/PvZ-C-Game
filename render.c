@@ -447,7 +447,7 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
 
     /* top bar */
     fill_rect(ren, 0, 0, WINDOW_W, 70, color_rgba(45, 70, 45, 240));
-    draw_text(ren, 16, 10, "Plants vs Zombies (C/SDL2) - Member C", 2, color_rgba(240, 245, 220, 255));
+    draw_text(ren, 16, 10, "Plants vs Zombies (C/SDL2)", 2, color_rgba(240, 245, 220, 255));
 
     /* sun counter */
     fill_rect(ren, 16, 36, 120, 28, color_rgba(80, 70, 30, 255));
@@ -637,5 +637,7 @@ void render(Game *g, SDL_Renderer *ren) {
         draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Click or press R to play again");
     }
 
-    SDL_RenderPresent(ren);
+    /* 注意：這裡不呼叫 SDL_RenderPresent。
+     * 主迴圈（main.c）在 render() 之後才 present，
+     * 並用 SDL_RenderSetLogicalSize 統一處理縮放與滑鼠座標換算。 */
 }

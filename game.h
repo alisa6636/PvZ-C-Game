@@ -105,6 +105,9 @@ typedef struct {
     int   value;
     bool  fromSky;      /* 天上掉下來的 vs 向日葵生產的 */
     int   lifetime;     /* 剩餘存在時間（影格） */
+    int   sourcePlant;  /* 生產這顆陽光的植物索引（天上掉落的 = -1）。
+                         * 向日葵的陽光被領取時，用這個索引把該株向日葵的
+                         * 生產計時重新起算（見 logic.c 的 collect_sun_at）。 */
 } Sun;
 
 /* ===== 關卡定義 ===== */

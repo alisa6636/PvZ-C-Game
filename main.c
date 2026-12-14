@@ -17,8 +17,9 @@
 #include <stdarg.h>
 
 /* 除錯記錄：把滑鼠點擊的原始座標／換算後座標／狀態寫到 debug.log，
- * 方便診斷「點不到／種錯位」的問題。正式上線可把 DEBUG_LOG 設 0 關閉。 */
-#define DEBUG_LOG 1
+ * 方便診斷「點不到／種錯位」的問題。座標換算已驗證正常，預設關閉；
+ * 若日後又出現點擊問題，把 DEBUG_LOG 改回 1 即可重新記錄。 */
+#define DEBUG_LOG 0
 #if DEBUG_LOG
 static void debug_log(const char *fmt, ...) {
     FILE *f = fopen("debug.log", "a");
@@ -61,29 +62,33 @@ static PlantType seed_packet_at(int mx, int my) {
     return PLANT_NONE;
 }
 
+/* 計算「置中留黑邊」的目的地矩形：把 WINDOW_W x WINDOW_H 的遊戲畫面
+ * 等比縮放並置中貼到 wWin x wH 的視窗（兩側或上下留黑邊）。
+ * 繪製（SDL_RenderCopy 貼圖）與滑鼠換算都用這同一個矩形，保證一致。 */
+static SDL_Rect letterbox_rect(int wWin, int wH) {
+    SDL_Rect r;
+    float sx = (float)wWin / (float)WINDOW_W;
+    float sy = (float)wH / (float)WINDOW_H;
+    float scale = (sy < sx) ? sy : sx;   /* 取較小比例，才能完整塞進視窗 */
+    if (scale <= 0.0f) scale = 1.0f;
+    r.w = (int)((float)WINDOW_W * scale);
+    r.h = (int)((float)WINDOW_H * scale);
+    r.x = (wWin - r.w) / 2;
+    r.y = (wH - r.h) / 2;
+    return r;
+}
+
 /* 把「視窗實體像素座標」換算回「邏輯座標（WINDOW_W x WINDOW_H）」。
- * 全螢幕時 SDL 會把 920x600 的邏輯畫面等比放大、置中（可能留黑邊），
- * 滑鼠事件給的是實體像素，不換算的話點格子／收陽光會偏移。 */
+ * 用與繪製完全相同的 letterbox_rect 公式反推，因此「看得到的位置」
+ * 與「點得到的位置」必然一致（不再依賴 SDL_RenderSetLogicalSize）。 */
 static void window_to_logical(SDL_Window *win, int winX, int winY,
                               int *outX, int *outY) {
-    int winW = 0, winH = 0;
-    SDL_GetWindowSize(win, &winW, &winH);
-    if (winW <= 0 || winH <= 0) {
-        *outX = winX;
-        *outY = winY;
-        return;
-    }
-    /* 等比縮放比例：取寬、高中較小者，確保畫面不變形 */
-    float scale = (float)winW / (float)WINDOW_W;
-    float scaleY = (float)winH / (float)WINDOW_H;
-    if (scaleY < scale) {
-        scale = scaleY;
-    }
-    /* 邏輯畫面置中，計算左右／上下置中偏移 */
-    float offX = ((float)winW - (float)WINDOW_W * scale) * 0.5f;
-    float offY = ((float)winH - (float)WINDOW_H * scale) * 0.5f;
-    *outX = (int)((winX - offX) / scale);
-    *outY = (int)((winY - offY) / scale);
+    int wWin = 0, wH = 0;
+    SDL_GetWindowSize(win, &wWin, &wH);
+    SDL_Rect r = letterbox_rect(wWin, wH);
+    float scale = (r.w > 0) ? (float)r.w / (float)WINDOW_W : 1.0f;
+    *outX = (int)((float)(winX - r.x) / scale);
+    *outY = (int)((float)(winY - r.y) / scale);
 }
 
 /* 處理 STATE_PLAYING / STATE_PAUSED 下的滑鼠左鍵 */
@@ -93,6 +98,17 @@ static void handle_left_click(Game *g, int mx, int my) {
 
     /* 1. 先檢查是否點到陽光（收陽光優先）
      * 陽光存的是棋盤本地座標，滑鼠的視窗座標要先減掉棋盤偏移 */
+#if DEBUG_LOG
+    /* 除錯：記錄點擊當下所有活躍陽光的位置，比對滑鼠座標是否真的點到 */
+    for (int i = 0; i < MAX_SUN; i++) {
+        if (g->suns[i].active) {
+            debug_log("  sun[%d] board=(%d,%d) screen=(%d,%d) value=%d sky=%d",
+                      i, (int)g->suns[i].x, (int)g->suns[i].y,
+                      (int)g->suns[i].x + BOARD_X, (int)g->suns[i].y + BOARD_Y,
+                      g->suns[i].value, g->suns[i].fromSky);
+        }
+    }
+#endif
     if (collect_sun_at(g, mx - BOARD_X, my - BOARD_Y)) {
         debug_log("  -> collected sun");
         play_sound("sun");
@@ -110,17 +126,24 @@ static void handle_left_click(Game *g, int mx, int my) {
 
     /* 3. 點到棋盤且已選植物 → 種下 */
     if (g->selectedPlant != PLANT_NONE) {
-        int col = (mx - BOARD_X) / CELL_W;
-        int row = (my - BOARD_Y) / CELL_H;
-        debug_log("  -> board click col=%d row=%d", col, row);
-        if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
-            int before = g->sun;
-            place_plant(g, (PlantType)g->selectedPlant, row, col);
-            if (g->sun != before) {
-                debug_log("  -> planted OK");
-                play_sound("plant");
-            } else {
-                debug_log("  -> plant FAILED (notice=%s)", g->notice);
+        int bx = mx - BOARD_X;
+        int by = my - BOARD_Y;
+        /* 先確認點在棋盤「右下方」範圍內，再做整數除法。
+         * C 的負數除法會往 0 截斷（例如 -36/80 = 0），若不先擋掉，
+         * 點棋盤左側／上方的黑邊也會被誤判成 col=0 / row=0。 */
+        if (bx >= 0 && by >= 0) {
+            int col = bx / CELL_W;
+            int row = by / CELL_H;
+            debug_log("  -> board click col=%d row=%d", col, row);
+            if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
+                int before = g->sun;
+                place_plant(g, (PlantType)g->selectedPlant, row, col);
+                if (g->sun != before) {
+                    debug_log("  -> planted OK");
+                    play_sound("plant");
+                } else {
+                    debug_log("  -> plant FAILED (notice=%s)", g->notice);
+                }
             }
         }
     }
@@ -215,7 +238,7 @@ static void handle_mouse_button(Game *g, Uint8 button, int mx, int my) {
 }
 
 /* 主迴圈：每幀處理輸入、更新邏輯、繪製 */
-static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
+static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren, SDL_Texture *gameTex) {
     bool running = true;
     Uint32 frameMs = 1000 / FPS;
     Uint32 tick = SDL_GetTicks();
@@ -273,7 +296,26 @@ static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
                 /* 全螢幕時滑鼠座標是實體像素，先換算回邏輯座標 */
                 int lx = 0, ly = 0;
                 window_to_logical(win, e.button.x, e.button.y, &lx, &ly);
+#if DEBUG_LOG
+                /* 除錯：記錄原始實體座標與視窗大小，驗證全螢幕換算是否正確 */
+                int wW = 0, wH = 0;
+                SDL_GetWindowSize(win, &wW, &wH);
+                debug_log("raw: phys=(%d,%d) win=%dx%d -> logical=(%d,%d)",
+                          e.button.x, e.button.y, wW, wH, lx, ly);
+#endif
                 handle_mouse_button(g, e.button.button, lx, ly);
+            }
+            if (e.type == SDL_MOUSEMOTION) {
+                /* 滑鼠左鍵按住拖曳時，掃過陽光即可收集（不用逐一點擊）。
+                 * 這裡只收陽光，不會誤觸選植物／種植（那些只在按下的瞬間處理）。 */
+                if ((e.motion.state & SDL_BUTTON_LMASK) &&
+                    g->state == STATE_PLAYING) {
+                    int lx = 0, ly = 0;
+                    window_to_logical(win, e.motion.x, e.motion.y, &lx, &ly);
+                    if (collect_sun_at(g, lx - BOARD_X, ly - BOARD_Y)) {
+                        play_sound("sun");
+                    }
+                }
             }
         }
 
@@ -283,7 +325,27 @@ static void run_loop(Game *g, SDL_Window *win, SDL_Renderer *ren) {
         }
 
         /* --- 繪製 --- */
+        /* 第一步：把遊戲畫到離線 920x600 貼圖（邏輯座標，不用管視窗大小） */
+        if (SDL_SetRenderTarget(ren, gameTex) != 0) {
+            fprintf(stderr, "[main] SDL_SetRenderTarget failed: %s\n", SDL_GetError());
+            running = false;
+            break;
+        }
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
         render(g, ren);
+
+        /* 第二步：把貼圖等比縮放、置中貼回視窗（留黑邊）。
+         * 目的地的 letterbox_rect 與滑鼠換算 window_to_logical 用同一個
+         * 公式，所以「看得到的位置」與「點得到的位置」必然一致。 */
+        SDL_SetRenderTarget(ren, NULL);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        int wW = 0, wH = 0;
+        SDL_GetWindowSize(win, &wW, &wH);
+        SDL_Rect dst = letterbox_rect(wW, wH);
+        SDL_RenderCopy(ren, gameTex, NULL, &dst);
+        SDL_RenderPresent(ren);
 
         /* --- 影格率限制 --- */
         Uint32 elapsed = SDL_GetTicks() - frameStart;
@@ -317,9 +379,14 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    /* SDL_RENDERER_TARGETTEXTURE：允許把畫面畫到「離線貼圖」再貼回視窗，
+     * 這是 letterbox（留黑邊）置中繪製的基礎；缺這個旗標時
+     * SDL_SetRenderTarget 會失敗，畫面會全黑。 */
+    SDL_Renderer *ren = SDL_CreateRenderer(win, -1,
+                                           SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE);
     if (!ren) {
-        ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+        ren = SDL_CreateRenderer(win, -1,
+                                 SDL_RENDERER_SOFTWARE | SDL_RENDERER_TARGETTEXTURE);
     }
     if (!ren) {
         fprintf(stderr, "[main] SDL_CreateRenderer failed: %s\n", SDL_GetError());
@@ -328,10 +395,20 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    /* 設定「邏輯解析度」：遊戲一律用 WINDOW_W x WINDOW_H 的固定座標繪製，
-     * SDL 會自動等比縮放（必要時置中留黑邊）填實際視窗／全螢幕大小。
-     * 這樣全螢幕時畫面才不會縮在左上角一小塊，也不會被拉伸變形。 */
-    SDL_RenderSetLogicalSize(ren, WINDOW_W, WINDOW_H);
+    /* 離線貼圖：遊戲一律畫在 920x600 的貼圖上（邏輯座標），
+     * 再等比縮放、置中貼到視窗（兩側或上下留黑邊）。
+     * 滑鼠換算用同一個 letterbox_rect 公式，保證「看得到的位置」
+     * 與「點得到的位置」完全一致（不依賴 SDL_RenderSetLogicalSize）。 */
+    SDL_Texture *gameTex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888,
+                                             SDL_TEXTUREACCESS_TARGET,
+                                             WINDOW_W, WINDOW_H);
+    if (!gameTex) {
+        fprintf(stderr, "[main] SDL_CreateTexture failed: %s\n", SDL_GetError());
+        SDL_DestroyRenderer(ren);
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
+    }
 
     /* 初始化音效（失敗不影響遊戲，只是無聲音） */
     audio_init();
@@ -344,9 +421,10 @@ int main(int argc, char *argv[]) {
     game_init(&g);
 
     printf("[main] game started, window %dx%d\n", WINDOW_W, WINDOW_H);
-    run_loop(&g, win, ren);
+    run_loop(&g, win, ren, gameTex);
 
     /* 清理 */
+    SDL_DestroyTexture(gameTex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
     SDL_Quit();

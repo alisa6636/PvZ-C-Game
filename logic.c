@@ -14,6 +14,11 @@
 #define SPAWN_RAMP_PERCENT 50   /* 關卡後段生成間隔最多縮短 50%（0=固定間隔） */
 #define MIN_SPAWN_INTERVAL  30  /* 生成間隔下限（幀），避免後期快到不合理 */
 
+/* ===== 陽光生成調參（只在 logic.c 內部使用） =====
+ * 想調整陽光手感，改這兩個數字即可（1 秒 = 60 幀）： */
+#define SKY_SUN_INTERVAL     540   /* 天上掉陽光的間隔：540 幀 ≈ 9 秒 */
+#define SUNFLOWER_INTERVAL   450   /* 向日葵產陽光的間隔：450 幀 = 7.5 秒 */
+
 /* ===== 內部輔助 ===== */
 
 /* 在棋盤上找空格（回傳是否成功） */
@@ -26,6 +31,21 @@ static bool is_cell_empty(Game *g, int row, int col) {
         }
     }
     return true;
+}
+
+/* 檢查指定格子上是否有「活的殭屍」站著。
+ * 殭屍的 x 是棋盤本地像素座標（連續移動），換算成欄位後比對。
+ * 用途：place_plant 擋掉「種在殭屍腳下」的操作，避免白白耗陽光。 */
+static bool is_zombie_on_cell(Game *g, int row, int col) {
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        Zombie *z = &g->zombies[i];
+        if (!z->active || z->row != row) continue;
+        int zx = (int)z->x;
+        if (zx >= col * CELL_W && zx < (col + 1) * CELL_W) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /* 找一串 active 的物件索引，沒有回傳 -1 */
@@ -98,6 +118,11 @@ void place_plant(Game *g, PlantType t, int row, int col) {
         set_notice(g, "This cell is occupied!");
         return;
     }
+    /* 殭屍站在這格：不給種（避免種下去立刻被啃、白扣陽光） */
+    if (is_zombie_on_cell(g, row, col)) {
+        set_notice(g, "A zombie is standing here!");
+        return;
+    }
 
     /* 陽光照射消耗檢查（造價統一由 plant_cost 提供） */
     int cost = plant_cost(t);
@@ -122,7 +147,7 @@ void place_plant(Game *g, PlantType t, int row, int col) {
     switch (t) {
         case PLANT_SUNFLOWER:
             p->hp = p->maxHp = 300;
-            p->cooldown = 300;      /* 每 5 秒產陽光（加快：600 → 300） */
+            p->cooldown = SUNFLOWER_INTERVAL;   /* 種下後先等一個間隔再產第一顆 */
             break;
         case PLANT_PEA_SHOOTER:
             p->hp = p->maxHp = 300;
@@ -139,16 +164,25 @@ void place_plant(Game *g, PlantType t, int row, int col) {
     p->cost = cost;
 }
 
-/* 收集陽光（輸入層呼叫，傳入滑鼠座標） */
+/* 收集陽光（輸入層呼叫，傳入棋盤本地座標）。
+ * 回傳是否真的領到陽光。若是向日葵產的陽光，領走後會把該株
+ * 向日葵的生產計時重新起算（「領取之後重新計時」）。 */
 bool collect_sun_at(Game *g, int x, int y) {
     for (int i = 0; i < MAX_SUN; i++) {
         Sun *s = &g->suns[i];
         if (!s->active) continue;
-        /* 簡易碰撞：滑鼠點到陽光範圍 */
+        /* 簡易碰撞：滑鼠點到陽光範圍（半徑 40 像素，比較容易點到） */
         int dx = x - (int)s->x;
         int dy = y - (int)s->y;
-        if (dx * dx + dy * dy < 30 * 30) {
+        if (dx * dx + dy * dy < 40 * 40) {
             g->sun += s->value;
+            /* 向日葵的陽光：領走後讓這株向日葵重新計時 */
+            if (s->sourcePlant >= 0 && s->sourcePlant < MAX_PLANTS) {
+                Plant *src = &g->plants[s->sourcePlant];
+                if (src->active && src->type == PLANT_SUNFLOWER) {
+                    src->cooldown = SUNFLOWER_INTERVAL;
+                }
+            }
             s->active = false;
             return true;
         }
@@ -238,20 +272,34 @@ void update_playing(Game *g) {
         if (!p->active) continue;
 
         if (p->type == PLANT_SUNFLOWER) {
-            /* 生產陽光 */
-            if (p->cooldown > 0) p->cooldown--;
-            else {
-                int si = find_inactive_sun(g);
-                if (si >= 0) {
-                    Sun *s = &g->suns[si];
-                    s->active = true;
-                    s->x = p->col * CELL_W + CELL_W / 2.0f;
-                    s->y = p->row * CELL_H + CELL_H / 2.0f;
-                    s->value = 25;
-                    s->fromSky = false;
-                    s->lifetime = 600;   /* 10 秒後消失 */
+            /* 生產陽光。
+             * 規則「領取之後重新計時」：這株向日葵已經有一顆還沒被
+             * 領走的陽光時，就不再產新的；等那顆被領走後（collect_sun_at
+             * 會把冷卻重設），才重新計時產下一顆。 */
+            if (p->cooldown > 0) {
+                p->cooldown--;
+            } else {
+                bool hasPending = false;
+                for (int k = 0; k < MAX_SUN; k++) {
+                    if (g->suns[k].active && g->suns[k].sourcePlant == i) {
+                        hasPending = true;
+                        break;
+                    }
                 }
-                p->cooldown = 300;   /* 加快：600 → 300（每 5 秒產一次） */
+                if (!hasPending) {
+                    int si = find_inactive_sun(g);
+                    if (si >= 0) {
+                        Sun *s = &g->suns[si];
+                        s->active = true;
+                        s->x = p->col * CELL_W + CELL_W / 2.0f;
+                        s->y = p->row * CELL_H + CELL_H / 2.0f;
+                        s->value = 25;
+                        s->fromSky = false;
+                        s->lifetime = 600;   /* 10 秒後消失 */
+                        s->sourcePlant = i;  /* 記下是哪株向日葵產的 */
+                    }
+                    p->cooldown = SUNFLOWER_INTERVAL;
+                }
             }
         }
         else if (p->type == PLANT_PEA_SHOOTER) {
@@ -400,8 +448,8 @@ void update_playing(Game *g) {
     }
 
     /* --- 4. 陽光更新（天上掉下來的） --- */
-    /* 每 360 幀（6 秒）掉一個陽光（加快：600 → 360） */
-    if (g->frameCount % 360 == 0) {
+    /* 每 SKY_SUN_INTERVAL 幀掉一個陽光 */
+    if (g->frameCount % SKY_SUN_INTERVAL == 0) {
         int si = find_inactive_sun(g);
         if (si >= 0) {
             Sun *s = &g->suns[si];
@@ -411,6 +459,7 @@ void update_playing(Game *g) {
             s->value = 25;
             s->fromSky = true;
             s->lifetime = 600;
+            s->sourcePlant = -1;    /* 天上掉的不屬於任何植物 */
         }
     }
     for (int i = 0; i < MAX_SUN; i++) {
