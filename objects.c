@@ -36,10 +36,10 @@ static const Plant plantTable[PLANT_COUNT] = {
         .cost = 100,
     },
 
-    /* 堅果：1000 血、無攻擊（純阻擋）、造價 50 */
+    /* 堅果：2000 血、無攻擊（純阻擋）、造價 50（原 1000 血，調硬讓它更耐啃） */
     [PLANT_WALL_NUT] = {
         .type = PLANT_WALL_NUT,
-        .hp = 1000, .maxHp = 1000,
+        .hp = 2000, .maxHp = 2000,
         .cooldown = 0,
         .cost = 50,
     },
@@ -113,15 +113,15 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
  * unlockable：本關可使用的植物（3 種）。 */
 static const Level levelTable[MAX_LEVELS] = {
-    { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 200,
+    { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 400,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_CHERRY_BOMB } },
-    { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 300,
+    { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 600,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 400,
+    { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 800,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 500,
+    { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 1000,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 800,
+    { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 1500,
       { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
 };
 

@@ -176,7 +176,7 @@ int main(void) {
     for (int i = 0; i < MAX_PLANTS; i++)
         if (g.plants[i].active && g.plants[i].type == PLANT_WALL_NUT)
             nut = &g.plants[i];
-    CHECK(nut != NULL && nut->hp == 1000, "堅果種植成功（HP=1000）");
+    CHECK(nut != NULL && nut->hp == 2000, "堅果種植成功（HP=2000）");
 
     /* 生成 3 隻一般殭屍，全部放在堅果格子內（每幀各扣 1 血） */
     for (int k = 0; k < 3; k++) spawn_zombie(&g, ZOMBIE_NORMAL, 0);
@@ -188,12 +188,12 @@ int main(void) {
     for (int k = 0; k < 3; k++) zs[k]->x = 4 * CELL_W + 40;  /* 堅果格子內 */
 
     update_playing(&g);   /* 跑 1 幀 */
-    CHECK(nut->hp == 997, "3 隻一起啃：HP 1000→997（各扣 1）");
+    CHECK(nut->hp == 1997, "3 隻一起啃：HP 2000→1997（各扣 1）");
     CHECK(zs[0]->eating && zs[1]->eating && zs[2]->eating,
           "3 隻殭屍都處於啃食狀態");
 
-    /* 再跑 400 幀：1000/3 ≈ 334 幀後堅果應被啃完 */
-    for (int f = 0; f < 400; f++) update_playing(&g);
+    /* 再跑 700 幀：2000/3 ≈ 667 幀後堅果應被啃完 */
+    for (int f = 0; f < 700; f++) update_playing(&g);
     CHECK(!nut->active, "堅果被 3 隻殭屍啃完");
 
     /* 7. plant_cost 造價查詢 */
@@ -252,6 +252,16 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_BOSS) bossCount++;
     CHECK(bossCount == 1, "波次清空後 Boss 生成");
+
+    /* Boss 出場應同時派出 3 隻護衛（共 4 隻：1 Boss + 3 護衛一般殭屍） */
+    int totalAfterBoss = 0, escortNormal = 0;
+    for (int i = 0; i < MAX_ZOMBIES; i++) {
+        if (!g.zombies[i].active) continue;
+        totalAfterBoss++;
+        if (g.zombies[i].type == ZOMBIE_NORMAL) escortNormal++;
+    }
+    CHECK(totalAfterBoss == 4, "Boss 出場同時派出 3 隻護衛（場上共 4 隻）");
+    CHECK(escortNormal == 3, "3 隻護衛都是一般殭屍");
 
     /* 擊殺 Boss → 應判定過關 */
     for (int i = 0; i < MAX_ZOMBIES; i++)

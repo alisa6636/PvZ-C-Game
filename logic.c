@@ -154,7 +154,7 @@ void place_plant(Game *g, PlantType t, int row, int col) {
             p->cooldown = 90;       /* 每 1.5 秒發射 */
             break;
         case PLANT_WALL_NUT:
-            p->hp = p->maxHp = 1000;
+            p->hp = p->maxHp = 2000;   /* 調硬：1000 → 2000（與 objects.c 同步） */
             break;
         case PLANT_CHERRY_BOMB:
             p->hp = p->maxHp = 1;   /* 爆炸後消失 */
@@ -534,6 +534,15 @@ void update_playing(Game *g) {
             story_boss_enter(g);
         } else {
             spawn_zombie(g, ZOMBIE_BOSS, ROWS / 2);
+            /* Boss 出場同時派出 3 隻護衛殭屍（Boss 所在列與上下相鄰列），
+             * 讓 Boss 戰更有壓力：玩家需同時防守多條路線 */
+            int bossRow = ROWS / 2;
+            for (int k = -1; k <= 1; k++) {
+                int r = bossRow + k;
+                if (r < 0) r = 0;
+                if (r >= ROWS) r = ROWS - 1;
+                spawn_zombie(g, ZOMBIE_NORMAL, r);
+            }
         }
     }
 
