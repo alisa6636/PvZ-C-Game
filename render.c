@@ -483,11 +483,11 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
         draw_seed_packet(ren, sx, sy + i * 60, 120, 50, order[i], g->selectedPlant == (int)order[i], g->sun);
     }
 
-    /* controls hint（右側面板：加底框、標題、按鍵對齊，並比種子欄右移一點） */
-    int hx = PANEL_X + 12;            /* 比種子欄再右移一點 */
-    int hy = BOARD_Y + 272;
+    /* controls hint（移到視窗右下角：加底框、標題、按鍵對齊） */
     int hw = 124;
     int hh = 74;
+    int hx = WINDOW_W - 12 - (hw + 16);   /* 靠右：離右邊 12px */
+    int hy = WINDOW_H - 12 - (hh + 16);   /* 靠下：離下邊 12px */
     /* 底框（深綠底＋淺綠邊） */
     fill_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(35, 55, 35, 210));
     draw_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(150, 185, 120, 255));
