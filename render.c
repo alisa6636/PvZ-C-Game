@@ -7,6 +7,7 @@
 #define USE_SDL
 #include "game.h"
 
+#include <SDL2/SDL_image.h>
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -21,6 +22,23 @@
 #define BOARD_X 40
 #define BOARD_Y 80
 #define PANEL_X (BOARD_X + COLS * CELL_W + 10)
+#define MAX_SPRITE_FRAMES 4
+
+/* ---------- 圖片 sprite 載入（SDL2_image），找不到圖檔就用原本圖形 fallback ---------- */
+typedef struct {
+    SDL_Texture *frames[MAX_SPRITE_FRAMES];
+    int frame_count;
+    int w;
+    int h;
+} SpriteAnim;
+
+static SpriteAnim g_plantSprites[PLANT_COUNT];
+static SpriteAnim g_zombieSprites[ZOMBIE_COUNT];
+static SpriteAnim g_peaSprite;
+static SpriteAnim g_sunSprite;
+static bool g_spritesReady = false;
+static bool g_spritesInitTried = false;
+static SDL_Renderer *g_spritesRenderer = NULL;
 
 /* ===== SDL2_ttf 中文文字支援（可選） ===== */
 #ifdef USE_TTF
@@ -53,6 +71,84 @@ static bool ttf_init(void) {
 
 /* 公開初始化函式：main.c 在建立視窗後呼叫一次。
  * 回傳 true 代表中文文字可用（SDL2_ttf + 字型載入成功）。 */
+static SDL_Texture *load_texture_file(SDL_Renderer *ren, const char *path) {
+    SDL_Texture *tex = IMG_LoadTexture(ren, path);
+    return tex; /* NULL = 頛憭望?嚗?怎垢??fallback ?耦 */
+}
+
+static void load_sprite_anim(SDL_Renderer *ren, SpriteAnim *anim, const char *base, int count) {
+    anim->frame_count = 0;
+    anim->w = 0;
+    anim->h = 0;
+    for (int i = 0; i < MAX_SPRITE_FRAMES; i++) anim->frames[i] = NULL;
+    for (int i = 0; i < count && i < MAX_SPRITE_FRAMES; i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "assets/images/%s_%d.png", base, i);
+        SDL_Texture *tex = load_texture_file(ren, path);
+        if (!tex) break;
+        anim->frames[anim->frame_count++] = tex;
+        if (anim->w == 0) SDL_QueryTexture(tex, NULL, NULL, &anim->w, &anim->h);
+    }
+}
+
+static void load_sprite_single(SDL_Renderer *ren, SpriteAnim *anim, const char *name) {
+    anim->frame_count = 0;
+    anim->w = 0;
+    anim->h = 0;
+    for (int i = 0; i < MAX_SPRITE_FRAMES; i++) anim->frames[i] = NULL;
+    char path[256];
+    snprintf(path, sizeof(path), "assets/images/%s.png", name);
+    SDL_Texture *tex = load_texture_file(ren, path);
+    if (tex) {
+        anim->frames[0] = tex;
+        anim->frame_count = 1;
+        SDL_QueryTexture(tex, NULL, NULL, &anim->w, &anim->h);
+    }
+}
+
+static void ensure_sprites_loaded(SDL_Renderer *ren) {
+    if (g_spritesInitTried && g_spritesRenderer == ren) return;
+    g_spritesInitTried = true;
+    g_spritesRenderer = ren;
+
+    int flags = IMG_INIT_PNG;
+    int initted = IMG_Init(flags);
+    if ((initted & flags) == 0) {
+        fprintf(stderr, "[render] IMG_Init(PNG): %s (will still try loading)\n", IMG_GetError());
+    }
+
+    load_sprite_anim(ren, &g_plantSprites[PLANT_SUNFLOWER], "sunflower", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_PEA_SHOOTER], "peashooter", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_WALL_NUT], "wallnut", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_CHERRY_BOMB], "cherrybomb", 2);
+
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_NORMAL], "zombie", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_FLAG], "zombie_flag", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_CONE], "zombie_cone", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_BUCKET], "zombie_bucket", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_BOSS], "zombie_boss", 4);
+
+    load_sprite_single(ren, &g_peaSprite, "pea");
+    load_sprite_anim(ren, &g_sunSprite, "sun", 2);
+
+    g_spritesReady = (g_plantSprites[PLANT_SUNFLOWER].frame_count > 0 ||
+                      g_zombieSprites[ZOMBIE_NORMAL].frame_count > 0 ||
+                      g_sunSprite.frame_count > 0);
+    if (g_spritesReady) {
+        printf("[render] sprite images loaded from assets/images/\n");
+    } else {
+        printf("[render] no sprite images found, using primitive fallback\n");
+    }
+}
+
+static void draw_sprite_frame(SDL_Renderer *ren, const SpriteAnim *anim, int frame, int x, int y, int w, int h) {
+    if (!anim || anim->frame_count <= 0) return;
+    if (frame < 0) frame = 0;
+    SDL_Texture *tex = anim->frames[frame % anim->frame_count];
+    if (!tex) return;
+    SDL_Rect dst = {x, y, w, h};
+    SDL_RenderCopy(ren, tex, NULL, &dst);
+}
 bool render_init(void) {
 #ifdef USE_TTF
     return ttf_init();
@@ -253,9 +349,8 @@ static const char *zombie_label(ZombieType t) {
     }
 }
 
-/* Draw one plant with a simple idle animation. */
-static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
-    if (!p || !p->active) return;
+/* Draw one plant (sprite frame animation when available, else primitive fallback). */
+static void draw_plant_fallback(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
     int baseX = BOARD_X + p->col * CELL_W;
     int baseY = BOARD_Y + p->row * CELL_H;
     int cx = baseX + CELL_W / 2;
@@ -268,7 +363,6 @@ static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
 
     switch (p->type) {
         case PLANT_SUNFLOWER:
-            /* petals */
             for (int i = 0; i < 8; i++) {
                 float a = (float)i * 0.785398f + frameCount * 0.01f;
                 int px = cx + (int)(cosf(a) * 14);
@@ -306,14 +400,32 @@ static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
             fill_rect(ren, cx - 15, cy - 15 + bob, 30, 30, c);
             break;
     }
+}
+
+static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
+    if (!p || !p->active) return;
+    int baseX = BOARD_X + p->col * CELL_W;
+    int baseY = BOARD_Y + p->row * CELL_H;
+
+    const SpriteAnim *anim = (p->type >= 0 && p->type < PLANT_COUNT) ? &g_plantSprites[p->type] : NULL;
+    if (anim && anim->frame_count > 0) {
+        /* Frame animation: frameCount 霈??急?蝥?橘?animFrame ??瘥璊??憟雿?*/
+        int frame = ((int)frameCount / 12 + p->animFrame / 6) % anim->frame_count;
+        if (p->type == PLANT_PEA_SHOOTER && p->cooldown > 0 && p->cooldown < 10) {
+            frame = 1 % anim->frame_count; /* 撠?敺???*/
+        } else if (p->type == PLANT_CHERRY_BOMB) {
+            frame = ((int)frameCount / 6) % anim->frame_count; /* 敹恍???*/
+        }
+        draw_sprite_frame(ren, anim, frame, baseX + 4, baseY + 6, CELL_W - 8, CELL_H - 12);
+    } else {
+        draw_plant_fallback(ren, p, frameCount);
+    }
 
     /* hp bar */
     draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
 }
-
-/* Draw one zombie with walking / eating animation. */
-static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
-    if (!z || !z->active) return;
+/* Draw one zombie (sprite frame animation when available, else primitive fallback). */
+static void draw_zombie_fallback(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
     int baseX = (int)z->x;
     int baseY = BOARD_Y + z->row * CELL_H;
     int cx = baseX + CELL_W / 2;
@@ -348,7 +460,6 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
         fill_rect(ren, cx + 22, cy - 48 + wobble, 3, 40, color_rgba(180, 180, 180, 255));
         fill_rect(ren, cx + 25, cy - 48 + wobble, 18, 12, color_rgba(220, 60, 60, 255));
     } else if (z->type == ZOMBIE_CONE) {
-        /* cone hat */
         SDL_Color cone = color_rgba(235, 140, 40, 255);
         for (int i = 0; i < 16; i++) {
             int half = 14 - i;
@@ -362,12 +473,29 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
         draw_rect(ren, cx - 14, cy - 44 + wobble, 28, 18, color_rgba(120, 125, 140, 255));
         fill_rect(ren, cx - 16, cy - 30 + wobble, 32, 4, color_rgba(140, 145, 160, 255));
     } else if (z->type == ZOMBIE_BOSS) {
-        /* crown / boss aura */
         fill_rect(ren, cx - 18, cy - 50 + wobble, 36, 10, color_rgba(120, 60, 140, 255));
         fill_rect(ren, cx - 16, cy - 58 + wobble, 6, 10, color_rgba(200, 180, 60, 255));
         fill_rect(ren, cx - 3, cy - 62 + wobble, 6, 14, color_rgba(200, 180, 60, 255));
         fill_rect(ren, cx + 10, cy - 58 + wobble, 6, 10, color_rgba(200, 180, 60, 255));
         draw_rect(ren, cx - 30, cy - 52 + wobble, 60, 90, color_rgba(200, 120, 255, 80));
+    }
+}
+
+static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
+    if (!z || !z->active) return;
+    int baseX = (int)z->x;
+    int baseY = BOARD_Y + z->row * CELL_H;
+
+    const SpriteAnim *anim = (z->type >= 0 && z->type < ZOMBIE_COUNT) ? &g_zombieSprites[z->type] : NULL;
+    if (anim && anim->frame_count > 0) {
+        /* frames 0-1: walk, 2-3: eat. frameCount 霈??急?蝥? */
+        int walk = ((int)frameCount / 10 + z->animFrame / 4) % 2;
+        int eat = 2 + (((int)frameCount / 6 + z->animFrame / 4) % 2);
+        int frame = z->eating ? eat : walk;
+        if (frame >= anim->frame_count) frame = frame % anim->frame_count;
+        draw_sprite_frame(ren, anim, frame, baseX + 4, baseY + 2, CELL_W - 8, CELL_H - 6);
+    } else {
+        draw_zombie_fallback(ren, z, frameCount);
     }
 
     /* hp bars */
@@ -380,7 +508,6 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
         fill_rect(ren, baseX + 9, baseY + 10, (int)((float)(CELL_W - 18) * ((float)z->armorHp / armorMax)), 2, color_rgba(120, 170, 255, 180));
     }
 }
-
 /* Draw every active projectile (pea). */
 static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_PROJECTILES; i++) {
@@ -388,13 +515,16 @@ static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
         if (!p->active) continue;
         int x = (int)p->x;
         int y = (int)p->y;
-        draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
-        draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
-        /* trail */
-        fill_rect(ren, x - 16, y - 2, 8, 4, color_rgba(120, 220, 120, 120));
+        if (g_peaSprite.frame_count > 0) {
+            draw_sprite_frame(ren, &g_peaSprite, 0, x - 14, y - 14, 28, 28);
+        } else {
+            draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
+            draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
+            /* trail */
+            fill_rect(ren, x - 16, y - 2, 8, 4, color_rgba(120, 220, 120, 120));
+        }
     }
 }
-
 /* Draw every active sun with a pulsing glow. */
 static void draw_suns(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_SUN; i++) {
@@ -403,20 +533,24 @@ static void draw_suns(SDL_Renderer *ren, const Game *g) {
         int x = (int)s->x;
         int y = (int)s->y;
         int pulse = (int)(sinf((g->frameCount + i * 7) * 0.1f) * 2.0f);
-        /* rays */
-        for (int r = 0; r < 8; r++) {
-            float a = r * 0.785398f + g->frameCount * 0.02f;
-            int rx = x + (int)(cosf(a) * (16 + pulse));
-            int ry = y + (int)(sinf(a) * (16 + pulse));
-            SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
-            SDL_RenderDrawLine(ren, x, y, rx, ry);
+        if (g_sunSprite.frame_count > 0) {
+            int size = 44 + pulse * 2;
+            int frame = ((int)g->frameCount / 10 + i) % g_sunSprite.frame_count;
+            draw_sprite_frame(ren, &g_sunSprite, frame, x - size / 2, y - size / 2, size, size);
+        } else {
+            /* rays */
+            for (int r = 0; r < 8; r++) {
+                float a = r * 0.785398f + g->frameCount * 0.02f;
+                int rx = x + (int)(cosf(a) * (16 + pulse));
+                int ry = y + (int)(sinf(a) * (16 + pulse));
+                SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
+                SDL_RenderDrawLine(ren, x, y, rx, ry);
+            }
+            draw_circle(ren, x, y, 12 + pulse, color_rgba(255, 225, 80, 255));
+            draw_circle(ren, x, y, 8 + pulse / 2, color_rgba(255, 245, 150, 255));
         }
-        draw_circle(ren, x, y, 12 + pulse, color_rgba(255, 225, 80, 255));
-        draw_circle(ren, x, y, 8 + pulse / 2, color_rgba(255, 245, 150, 255));
     }
 }
-
-/* Draw one seed packet in the right panel. */
 static void draw_seed_packet(SDL_Renderer *ren, int x, int y, int w, int h, PlantType t, bool selected, int sunAmount) {
     const int costs[] = {0, 50, 100, 50, 150};
     int cost = (t >= 0 && t < PLANT_COUNT) ? costs[t] : 0;
@@ -585,6 +719,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
 void render(Game *g, SDL_Renderer *ren) {
     if (!g || !ren) return;
 
+    ensure_sprites_loaded(ren);
     draw_board(ren, g->frameCount);
 
     /* plants */
@@ -608,7 +743,8 @@ void render(Game *g, SDL_Renderer *ren) {
 
     /* state overlays */
     if (g->state == STATE_MENU) {
-        draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start", "Member C: art/audio ready");
+        draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start",
+                     g_spritesReady ? "Art/Audio: sprites + SFX ready" : "Art/Audio: fallback mode");
     } else if (g->state == STATE_STORY) {
         draw_story_overlay(ren, g);
     } else if (g->state == STATE_PAUSED) {
