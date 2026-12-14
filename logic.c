@@ -225,9 +225,9 @@ void update_playing(Game *g) {
                     s->y = p->row * CELL_H + CELL_H / 2.0f;
                     s->value = 25;
                     s->fromSky = false;
-                    s->lifetime = 600;   /* 10 秒後消失 */
+                    s->lifetime = 750;   /* 12.5 秒後消失 */
                 }
-                p->cooldown = 600;
+                p->cooldown = 480;   /* 8 秒 produce 一次（介於原始 10 秒與 6 秒之間） */
             }
         }
         else if (p->type == PLANT_PEA_SHOOTER) {
@@ -376,8 +376,8 @@ void update_playing(Game *g) {
     }
 
     /* --- 4. 陽光更新（天上掉下來的） --- */
-    /* 每 600 幀（10 秒）掉一個陽光 */
-    if (g->frameCount % 600 == 0) {
+    /* 每 480 幀（8 秒）掉一個陽光：介於原始 10 秒與上一版 6 秒中間 */
+    if (g->frameCount % 480 == 0) {
         int si = find_inactive_sun(g);
         if (si >= 0) {
             Sun *s = &g->suns[si];
@@ -386,7 +386,7 @@ void update_playing(Game *g) {
             s->y = 0;
             s->value = 25;
             s->fromSky = true;
-            s->lifetime = 600;
+            s->lifetime = 750;
         }
     }
     for (int i = 0; i < MAX_SUN; i++) {

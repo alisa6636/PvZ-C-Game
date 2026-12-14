@@ -40,6 +40,9 @@ static bool g_spritesReady = false;
 static bool g_spritesInitTried = false;
 static SDL_Renderer *g_spritesRenderer = NULL;
 
+static void ensure_sprites_loaded(SDL_Renderer *ren);
+static void draw_sprite_frame(SDL_Renderer *ren, const SpriteAnim *anim, int frame, int x, int y, int w, int h);
+
 /* ===== SDL2_ttf 中文文字支援（可選） ===== */
 #ifdef USE_TTF
 static TTF_Font *g_ttfFont = NULL;
@@ -68,9 +71,9 @@ static bool ttf_init(void) {
     }
     return g_ttfFont != NULL;
 }
+#endif /* USE_TTF */
 
-/* 公開初始化函式：main.c 在建立視窗後呼叫一次。
- * 回傳 true 代表中文文字可用（SDL2_ttf + 字型載入成功）。 */
+/* Load a texture from file (returns NULL on failure). */
 static SDL_Texture *load_texture_file(SDL_Renderer *ren, const char *path) {
     SDL_Texture *tex = IMG_LoadTexture(ren, path);
     return tex; /* NULL = 頛憭望?嚗?怎垢??fallback ?耦 */
@@ -157,22 +160,24 @@ bool render_init(void) {
 #endif
 }
 
-/* 以 TTF 繪製一行 UTF-8 文字；g_ttfFont 為 NULL 時直接返回（由呼叫端退回點陣字型）。
- * 回傳實際繪製高度（像素），方便多行排版。 */
+#ifdef USE_TTF
+/* Draw UTF-8 text via TTF. Returns rendered height, or 0 on failure. */
 static int draw_text_ttf(SDL_Renderer *ren, int x, int y, const char *text,
                          int size, SDL_Color col) {
+    (void)size;
     if (!g_ttfFont || !text) return 0;
     SDL_Color c = { col.r, col.g, col.b, col.a };
     SDL_Surface *surf = TTF_RenderUTF8_Blended(g_ttfFont, text, c);
     if (!surf) return 0;
     SDL_Texture *tex = SDL_CreateTextureFromSurface(ren, surf);
+    int h = surf->h;
     if (tex) {
         SDL_Rect dst = { x, y, surf->w, surf->h };
         SDL_RenderCopy(ren, tex, NULL, &dst);
         SDL_DestroyTexture(tex);
     }
     SDL_FreeSurface(surf);
-    return surf->h;
+    return h;
 }
 #endif /* USE_TTF */
 

@@ -182,37 +182,37 @@ int main(void) {
     CHECK(plant_cost(PLANT_CHERRY_BOMB) == 150, "plant_cost: 櫻桃炸彈=150");
     CHECK(plant_cost(PLANT_NONE) == -1,       "plant_cost: 無效植物回傳 -1");
 
-    /* 8. 波次生成數量由 frameCount 推算（第 1 關：每 300 幀一隻） */
+    /* 8. 波次生成數量由 frameCount 推算（第 1 關：每 360 幀一隻） */
     load_level(&g, 1);
-    for (int f = 0; f < 900; f++) update_playing(&g);
+    for (int f = 0; f < 720; f++) update_playing(&g);
     int waveCount = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
-    CHECK(waveCount == 3, "900 幀後恰好生成 3 隻（第 300/600/900 幀各一隻）");
+    CHECK(waveCount == 2, "720 幀後恰好生成 2 隻（第 360/720 幀各一隻）");
 
-    /* 9. 旗幟殭屍：波次中間出現（第 1 關預算 10 → 第 5 隻為旗幟） */
+    /* 9. 旗幟殭屍：波次中間出現（第 1 關預算 6 → 第 3 隻為旗幟） */
     load_level(&g, 1);
-    for (int f = 0; f < 1500; f++) update_playing(&g);
+    for (int f = 0; f < 1080; f++) update_playing(&g);
     bool hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
     CHECK(hasFlag, "第 1 關：波次中間出現旗幟殭屍");
 
-    /* 10. 旗幟殭屍修正驗證：第 2 關預算 15（舊版 ==50 永遠觸發不了） */
+    /* 10. 旗幟殭屍修正驗證：第 2 關預算 9（舊版 ==50 永遠觸發不了） */
     load_level(&g, 2);
-    for (int f = 0; f < 1750; f++) update_playing(&g);
+    for (int f = 0; f < 1500; f++) update_playing(&g);
     hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
-    CHECK(hasFlag, "第 2 關：預算 15 也能出現旗幟殭屍（修正驗證）");
+    CHECK(hasFlag, "第 2 關：預算 9 也能出現旗幟殭屍（修正驗證）");
 
     /* 11. Boss 生成與過關判定 */
     load_level(&g, 1);
-    for (int f = 0; f < 3000; f++) update_playing(&g);   /* 10 隻全生成（每 300 幀一隻） */
+    for (int f = 0; f < 2160; f++) update_playing(&g);   /* 6 隻全生成（每 360 幀一隻） */
     int alive = 0;
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) alive++;
-    CHECK(alive == 10, "3000 幀後 10 隻殭屍全部生成");
+    CHECK(alive == 6, "2160 幀後 6 隻殭屍全部生成");
 
-    /* 手動擊殺全部 10 隻（模擬玩家全滅）→ 應生成 Boss
+    /* 手動擊殺全部 6 隻（模擬玩家全滅）→ 應生成 Boss
      * （整合後：第一幀先走 Boss 出場演出鉤子；此測試沒啟動劇情，
      *  story_boss_enter 不做任何事，第二幀才真正生成 Boss） */
     for (int i = 0; i < MAX_ZOMBIES; i++)
@@ -240,7 +240,7 @@ int main(void) {
     CHECK(g.state == STATE_PLAYING, "開場劇情播完回到 PLAYING");
 
     /* 跑到波次預算用完（10 隻 × 300 幀），再清空場上 */
-    for (int f = 0; f < 3100 && g.state == STATE_PLAYING; f++) update_playing(&g);
+    for (int f = 0; f < 2400 && g.state == STATE_PLAYING; f++) update_playing(&g);
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active) { g.zombies[i].active = false; g.zombiesKilled++; }
     update_playing(&g);   /* 這一幀應觸發 Boss 出場演出 */
