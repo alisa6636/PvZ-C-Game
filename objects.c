@@ -111,18 +111,18 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
 /* ===== 關卡設定（5 關） =====
  * 關卡名稱為英文占位，正式劇情名稱之後由 story 分支填入。
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
- * unlockable：本關可使用的植物（3 種）。 */
+ * unlockable：本關可使用的植物（目前 4 種全部關卡開放；之後新增植物再擴充）。 */
 static const Level levelTable[MAX_LEVELS] = {
     { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 400,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_CHERRY_BOMB } },
+      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
     { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 600,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
+      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
     { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 800,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
+      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
     { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 1000,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
+      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
     { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 1500,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
+      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB } },
 };
 
 /* ===== 初始化 ===== */

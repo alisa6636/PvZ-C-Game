@@ -118,7 +118,7 @@ typedef struct {
     int  spawnInterval;           /* 殭屍生成間隔（影格） */
     ZombieType bossType;          /* 本關 Boss */
     int  bossHp;                  /* Boss 血量 */
-    PlantType unlockable[3];      /* 本關可使用的植物 */
+    PlantType unlockable[4];      /* 本關可使用的植物（目前 4 種全開；之後新增植物再擴充） */
 } Level;
 
 /* ===== 遊戲全域狀態 ===== */
