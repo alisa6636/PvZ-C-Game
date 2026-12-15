@@ -179,7 +179,7 @@ void game_init(Game *g) {
 
     g->state = STATE_MENU;
     g->currentLevel = 1;
-    g->sun = 100;               /* 初始陽光（Daisy 平衡調整：100，較好起步） */
+    g->sun = 150;               /* 初始陽光（改回 150，起步較寬裕） */
     g->selectedPlant = PLANT_NONE;
     g->zombiesKilled = 0;
     g->frameCount = 0;
@@ -215,7 +215,7 @@ void load_level(Game *g, int levelId) {
     for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
 
     g->currentLevel = levelId;
-    g->sun = 100;               /* 每關開始給 100 陽光（Daisy 平衡調整） */
+    g->sun = 150;               /* 每關開始給 150 陽光（改回 150） */
     g->zombiesKilled = 0;
     g->frameCount = 0;
     g->notice[0] = '\0';
