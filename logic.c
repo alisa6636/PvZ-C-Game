@@ -13,6 +13,8 @@
  * 想調整手感，改這兩個數字即可： */
 #define SPAWN_RAMP_PERCENT 50   /* 關卡後段生成間隔最多縮短 50%（0=固定間隔） */
 #define MIN_SPAWN_INTERVAL  30  /* 生成間隔下限（幀），避免後期快到不合理 */
+#define ZOMBIE_SPEED_SCALE  0.75f /* 殭屍速度統一倍率：全部殭屍（含 Boss）同時乘上此值，
+                                   * 1.0 = 不變、0.75 = 全部慢 25%。要調整手感只改這一個數 */
 
 /* ===== 陽光生成調參（只在 logic.c 內部使用） =====
  * 想調整陽光手感，改這兩個數字即可（1 秒 = 60 幀）： */
@@ -256,6 +258,10 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
             z->damage = 2;
             break;
     }
+
+    /* 統一速度倍率：所有種類（含 Boss）一起套用同一個倍率，
+     * 維持「旗幟比一般快、Boss 最慢」的相對比例不變 */
+    z->speed *= ZOMBIE_SPEED_SCALE;
 }
 
 /* ===== 擊殺獎勵：第 4 關以後，擊殺殭屍掉落陽光 ===== */
