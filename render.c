@@ -729,11 +729,18 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     int frameCenterX = cfx + cfw / 2;
     const char *ctrlTitle = "CONTROLS";
     draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, cfy + 8, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
-    /* 按鍵行：每行水平置中於底框 */
+    /* 按鍵行：左緣對齊（先算最寬一行，讓整塊水平置中於底框，
+     * 但每行都從同一左緣開始，看起來才整齊） */
     const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause", "Shovel Dig"};
+    int maxW = 0;
+    for (int i = 0; i < 5; i++) {
+        int w = text_width(ctrlLines[i], 1);
+        if (w > maxW) maxW = w;
+    }
+    int lineLeftX = cfx + (cfw - maxW) / 2;   /* 整塊置中，但每行左緣對齊 */
     for (int i = 0; i < 5; i++) {
         int ly = cfy + 8 + 18 + i * 13;
-        draw_text(ren, frameCenterX - text_width(ctrlLines[i], 1) / 2, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
+        draw_text(ren, lineLeftX, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
     }
 }
 
