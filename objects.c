@@ -112,18 +112,18 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
  * 關卡名稱為英文占位，正式劇情名稱之後由 story 分支填入。
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
  * unlockable：本關可使用的植物（目前 4 種全部關卡開放；之後新增植物再擴充）。
- * enemies/enemyCount：本關出現的敵人種類，對齊 story 分支規則
- *   「第 1～5 關依序出現 1～5 種敵人（Boss 算在其中）」：
- *     L1 旗幟｜L2 一般+鐵桶｜L3 一般+旗幟+Cone｜L4 +鐵桶｜L5 全部。
+ * enemies/enemyCount：本關出現的敵人種類（由弱到強排列，生成時「依進度遞進」：
+ *   前期出前面的弱敵人、後期才遞進到後面的強敵人）：
+ *     L1 一般+旗幟｜L2 一般+鐵桶｜L3 一般+旗幟+Cone｜L4 +鐵桶｜L5 全部。
  * bossType：本關 Boss 種類（對應 story 的 Boss：
  *   旗幟殭屍頭目／鐵桶王／錐頭巨無霸／旗幟大隊長／殭屍王）。 */
 static const Level levelTable[MAX_LEVELS] = {
-    /* 第 1 關「夜色警報」：只有旗幟（Boss=旗幟殭屍頭目），1 種 */
+    /* 第 1 關「夜色警報」：前幾波一般殭屍、最後才來旗幟（Boss=旗幟殭屍頭目），2 種 */
     {
         .levelId = 1, .name = "Level 1 - Front Lawn",
         .zombieBudget = 6, .spawnInterval = 360,
-        .enemies = { ZOMBIE_FLAG },
-        .enemyCount = 1,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG },
+        .enemyCount = 2,
         .bossType = ZOMBIE_FLAG, .bossHp = 400,
         .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
     },

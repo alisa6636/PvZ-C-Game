@@ -239,13 +239,20 @@ int main(void) {
     for (int i = 0; i < MAX_ZOMBIES; i++) if (g.zombies[i].active) waveCount++;
     CHECK(waveCount == 4, "1350 幀已生成 4 隻（證明生成間隔越打越短）");
 
-    /* 9. 第 1 關只出旗幟殭屍（enemies[] = { ZOMBIE_FLAG }） */
+    /* 9. 第 1 關：前幾波一般殭屍、最後才來旗幟（enemies[] = { 一般, 旗幟 }，遞進選敵） */
+    load_level(&g, 1);
+    for (int f = 0; f < 400; f++) update_playing(&g);   /* 只生成第 1 隻（360 幀） */
+    bool firstIsNormal = false;
+    for (int i = 0; i < MAX_ZOMBIES; i++)
+        if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_NORMAL) firstIsNormal = true;
+    CHECK(firstIsNormal, "第 1 關：前段生成的是一般殭屍（非旗幟）");
+
     load_level(&g, 1);
     for (int f = 0; f < 1500; f++) update_playing(&g);
     bool hasFlag = false;
     for (int i = 0; i < MAX_ZOMBIES; i++)
         if (g.zombies[i].active && g.zombies[i].type == ZOMBIE_FLAG) hasFlag = true;
-    CHECK(hasFlag, "第 1 關：出現旗幟殭屍");
+    CHECK(hasFlag, "第 1 關：後段出現旗幟殭屍");
 
     load_level(&g, 2);
     for (int f = 0; f < 1750; f++) update_playing(&g);

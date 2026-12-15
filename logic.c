@@ -527,11 +527,22 @@ void update_playing(Game *g) {
 
     if (spawnThisFrame) {
         /* 依關卡定義的 enemies[] 決定殭屍種類（對齊 story 分支規則）：
-         * 從 enemies[0..enemyCount-1] 輪流生成，讓每關出現的敵人種類
-         * 與 objects.c 的 levelTable 設定一致。 */
+         * enemies[] 由弱到強排列，「依生成進度」遞進選敵——
+         * 關卡前期（進度低）用前面的弱敵人，後期（進度高）才遞進到
+         * 後面的強敵人，讓每關有「先易後難」的漸進壓力曲線。
+         * （例：第 1 關 enemies={一般,旗幟}，前幾波一般殭屍、最後才來旗幟。） */
         ZombieType t = ZOMBIE_NORMAL;
         if (lv->enemyCount > 0) {
-            t = lv->enemies[waveSpawned % lv->enemyCount];
+            int idx = 0;
+            if (lv->enemyCount > 1 && lv->zombieBudget > 0) {
+                /* waveSpawned 已含這一隻（第一隻=1），減 1 得 0-based 進度；
+                 * 映射到 [0, enemyCount-1]：進度 0% → enemies[0]，
+                 * 進度接近 100% → enemies[enemyCount-1] */
+                int progress = (waveSpawned - 1) * 100 / lv->zombieBudget;
+                idx = progress * lv->enemyCount / 100;
+                if (idx >= lv->enemyCount) idx = lv->enemyCount - 1;
+            }
+            t = lv->enemies[idx];
         }
 
         int row = rand() % ROWS;
