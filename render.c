@@ -24,6 +24,12 @@
 #define PANEL_X (BOARD_X + COLS * CELL_W + 10)
 #define MAX_SPRITE_FRAMES 4
 
+/* 鏟子按鈕：位置必須與 main.c 的點判完全一致 */
+#define SHOVEL_W 120
+#define SHOVEL_H 50
+#define SHOVEL_X (PANEL_X + (WINDOW_W - PANEL_X - 10 - SHOVEL_W) / 2)
+#define SHOVEL_Y (BOARD_Y + 286)
+
 /* ---------- sprite 載入（SDL2_image）---------- */
 typedef struct {
     SDL_Texture *frames[MAX_SPRITE_FRAMES];
@@ -676,9 +682,31 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
         }
     }
 
+    /* 鏟子按鈕（種子框下方；位置與 main.c 點判一致）。
+     * 開啟鏟子模式時加黃框高亮，提示玩家「點植物即挖除」 */
+    {
+        int sx = SHOVEL_X, sy = SHOVEL_Y;
+        fill_rect(ren, sx, sy, SHOVEL_W, SHOVEL_H, color_rgba(45, 45, 50, 255));
+        fill_rect(ren, sx + 3, sy + 3, SHOVEL_W - 6, SHOVEL_H - 6,
+                  g->shovelMode ? color_rgba(205, 145, 75, 255) : color_rgba(140, 95, 55, 255));
+        if (g->shovelMode) {
+            draw_rect(ren, sx - 2, sy - 2, SHOVEL_W + 4, SHOVEL_H + 4, color_rgba(255, 255, 120, 255));
+            draw_rect(ren, sx - 1, sy - 1, SHOVEL_W + 2, SHOVEL_H + 2, color_rgba(255, 255, 120, 255));
+        } else {
+            draw_rect(ren, sx, sy, SHOVEL_W, SHOVEL_H, color_rgba(20, 20, 20, 255));
+        }
+        /* 簡單鏟子圖示：直柄＋鏟頭（畫在文字左側） */
+        fill_rect(ren, sx + 18, sy + 10, 6, 22, color_rgba(90, 60, 30, 255));
+        fill_rect(ren, sx + 14, sy + 30, 14, 10, color_rgba(180, 180, 190, 255));
+        const char *lbl = "Shovel";
+        int tw = text_width(lbl, 2);
+        draw_text(ren, sx + 36 + (SHOVEL_W - 36 - tw) / 2, sy + (SHOVEL_H - 16) / 2,
+                  lbl, 2, color_rgba(30, 20, 10, 255));
+    }
+
     /* controls hint（移到視窗右下角：加底框、標題、按鍵對齊） */
     int hw = 124;
-    int hh = 74;
+    int hh = 87;   /* 5 行按鍵說明（含鏟子） */
     int hx = WINDOW_W - 12 - (hw + 16);   /* 靠右：離右邊 12px */
     int hy = WINDOW_H - 12 - (hh + 16);   /* 靠下：離下邊 12px */
     /* 底框（深綠底＋淺綠邊） */
@@ -689,8 +717,8 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     const char *ctrlTitle = "CONTROLS";
     draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, hy, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
     /* 按鍵行：每行水平置中於底框 */
-    const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause"};
-    for (int i = 0; i < 4; i++) {
+    const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause", "Shovel Dig"};
+    for (int i = 0; i < 5; i++) {
         int ly = hy + 18 + i * 13;
         draw_text(ren, frameCenterX - text_width(ctrlLines[i], 1) / 2, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
     }

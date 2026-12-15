@@ -83,6 +83,7 @@ test_logic.exe
 - ✅ `game.h` v1：棋盤/植物/殭屍/投射物/陽光/關卡 結構定義。
   - ⚠️ v1.1（`feature/game-balance`）：`Level.unlockable` 由 `[3]` 擴充為 `[4]`，1–5 關全部開放四種植物（向日葵/豌豆/堅果/櫻桃炸彈）。目前 `unlockable` 尚未在种植邏輯中強制檢查，之後新增植物再擴充並考慮是否實作關卡限制。
   - ⚠️ v1.2（`feature/game-balance`）：`Level` 新增 `ZombieType enemies[5]` + `int enemyCount`（本關出現的敵人種類，第 1～5 關依序 1～5 種，Boss 算在其中），並保留 `bossType`。`objects.c` 的 `levelTable` 與 `logic.c` 的波次/Boss 生成改讀這兩個欄位，取代寫死的關卡規則。
+  - ⚠️ v1.3（`feature/game-balance`）：`MAX_PLANTS` 30→50（棋盤 9 欄 × 5 列 = 45 格，30 個槽位不夠會造成右三欄種不下去的 bug）；`Game` 新增 `bool shovelMode`（鏟子模式）；新增 `remove_plant()` 宣告。
 - ✅ `feature/game-balance`（整合分支）：已把隊友近期變整合併進 `feature/game-balance` 並通過全部測試——
   - **Fayecat01 `origin/feature/objects`**：採用 `enemies[]`/`enemyCount`/`bossType` 關卡結構（見 game.h v1.2）。
   - **Daisy `origin/feature/art-audio-assets`**：平衡調整——向日葵產陽間隔 450→480 幀、天上掉陽光 540→480 幀、陽光存在時間 600→750 幀；殭屍預算下調（10/15/20/25/30 → 6/9/12/15/18）、生成間隔拉長（300/250/200/150/120 → 360/300/260/220/180）。
@@ -92,6 +93,10 @@ test_logic.exe
   - **選敵改為「依進度遞進」**（`logic.c`）：`enemies[]` 由弱到強排列，波次生成時不再「輪流」挑敵人，而是依「已生成進度」映射到陣列索引——前期出前面的弱敵人、後期才遞進到後面的強敵人。第 1 關因此變成「前幾波一般殭屍、最後才來旗幟」（原本整關都是旗幟）。`test_logic.c` 已補「前段是一般、後段才旗幟」斷言，全數通過。
   - `test_logic.c` 波次/Boss/敵人種類斷言已同步更新，47+ 項全數通過。
 - ✅ **殭屍速度統一放慢**（`feature/game-balance`）：`logic.c` 新增 `ZOMBIE_SPEED_SCALE 0.75` 常數，`spawn_zombie` 設完速度後對**所有**殭屍（含 Boss）統一乘上此倍率（全部慢 25%），相對比例（旗幟比一般快、Boss 最慢）不變。日後要調整手感只改這一個數。
+- ✅ **右三欄種植物 bug 修正＋鏟子功能**（`feature/game-balance`）：
+  - **Bug 根因**：`MAX_PLANTS=30` 小於棋盤 45 格（9 欄 × 5 列），種滿 30 株後右邊三欄（col 6–8）會無聲失敗。修正：`game.h` 的 `MAX_PLANTS` 30→50；`place_plant` 找不到槽位時補上「No space left to plant!」提示。
+  - **鏟子**：右側面板種子框下方新增鏟子按鈕（`render.c` 繪製、`main.c` 點判，位置常數兩檔一致）。點按鈕開啟鏟子模式（黃框高亮、與選植物互斥），再點棋盤上的植物即挖除；`logic.c` 新增 `remove_plant()`（挖除後槽位釋放、**陽光不退**，照原版規則）；右鍵或點種子包可取消鏟子模式；CONTROLS 提示框加了「Shovel Dig」一行。
+  - `test_logic.c` 補兩項測試：45 格全可種（回歸測試）、鏟子挖除不退陽光＋同格可補種。全數通過。
 - ✅ `feature/logic`：核心邏輯完成並通過測試——
   - 植物系統（種植、扣陽光、冷卻）
   - 殭屍系統（生成、移動、啃食）

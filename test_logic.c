@@ -390,6 +390,31 @@ int main(void) {
     CHECK(!g.zombies[0].active, "第 4 關：櫻桃炸死普通殭屍");
     CHECK(g.sun == 810, "第 4 關：擊殺給 10 點陽光（sun 800→810）");
 
+    /* 16. 回歸測試：棋盤全部 45 格（9 欄 × 5 列）都能種
+     *     舊 bug：MAX_PLANTS=30 < 45，種滿 30 株後右邊三欄無聲失敗 */
+    load_level(&g, 1);
+    g.sun = 99999;
+    int plantedCount = 0;
+    for (int col = 0; col < COLS; col++) {
+        for (int row = 0; row < ROWS; row++) {
+            int before = g.sun;
+            place_plant(&g, PLANT_SUNFLOWER, row, col);
+            if (g.sun != before) plantedCount++;
+        }
+    }
+    CHECK(plantedCount == ROWS * COLS, "棋盤全部 45 格都能種（右三欄不再被擋）");
+
+    /* 17. 鏟子挖除植物：釋放槽位、陽光不退（原版規則） */
+    load_level(&g, 1);
+    g.sun = 500;
+    place_plant(&g, PLANT_SUNFLOWER, 2, 4);   /* 500 - 50 = 450 */
+    CHECK(g.sun == 450, "種向日葵後 sun=450");
+    CHECK(remove_plant(&g, 2, 4), "remove_plant 挖到植物回傳 true");
+    CHECK(g.sun == 450, "挖除後不退陽光（原版規則）");
+    place_plant(&g, PLANT_WALL_NUT, 2, 4);    /* 槽位已釋放，可補種 */
+    CHECK(g.sun == 400, "挖除後同格可補種（450 - 50 = 400）");
+    CHECK(!remove_plant(&g, 3, 3), "挖空格回傳 false");
+
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
     return failures == 0 ? 0 : 1;

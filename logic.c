@@ -143,7 +143,10 @@ void place_plant(Game *g, PlantType t, int row, int col) {
     }
 
     int idx = find_inactive_plant(g);
-    if (idx < 0) return;
+    if (idx < 0) {
+        set_notice(g, "No space left to plant!");
+        return;
+    }
 
     g->sun -= cost;
     Plant *p = &g->plants[idx];
@@ -172,6 +175,23 @@ void place_plant(Game *g, PlantType t, int row, int col) {
             break;
     }
     p->cost = cost;
+}
+
+/* 鏟子挖除植物：把該格的植物移除（槽位釋放），陽光照原版規則不退。
+ * 回傳是否真的挖到植物；沒挖到時給提示，讓玩家知道點了什麼。 */
+bool remove_plant(Game *g, int row, int col) {
+    if (g->state != STATE_PLAYING) return false;
+    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return false;
+    for (int i = 0; i < MAX_PLANTS; i++) {
+        Plant *p = &g->plants[i];
+        if (p->active && p->row == row && p->col == col) {
+            p->active = false;
+            set_notice(g, "Plant removed!");
+            return true;
+        }
+    }
+    set_notice(g, "Nothing to dig here!");
+    return false;
 }
 
 /* 收集陽光（輸入層呼叫，傳入棋盤本地座標）。

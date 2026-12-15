@@ -52,6 +52,13 @@ static const PlantType seed_order[] = {
 /* 種子欄水平置中於右側面板（面板寬 140，種子欄寬 120 → 左右各留 10） */
 #define SEED_X (PANEL_X + (WINDOW_W - PANEL_X - 10 - SEED_W) / 2)
 
+/* 鏟子按鈕：右側面板、種子框（BOARD_Y+4 起、高 266）下方留 16px 間距。
+ * 位置必須與 render.c 的繪製完全一致，否則點不到 */
+#define SHOVEL_W 120
+#define SHOVEL_H 50
+#define SHOVEL_X (PANEL_X + (WINDOW_W - PANEL_X - 10 - SHOVEL_W) / 2)
+#define SHOVEL_Y (BOARD_Y + 286)
+
 /* 滑鼠左鍵點到種子包：回傳選中的植物，沒點到回傳 PLANT_NONE */
 static PlantType seed_packet_at(int mx, int my) {
     for (int i = 0; i < SEED_COUNT; i++) {
@@ -117,17 +124,28 @@ static void handle_left_click(Game *g, int mx, int my) {
         return;
     }
 
-    /* 2. 點到種子包 → 選取植物 */
+    /* 2. 點到種子包 → 選取植物（同時關掉鏟子模式，兩者互斥） */
     PlantType picked = seed_packet_at(mx, my);
     if (picked != PLANT_NONE) {
         g->selectedPlant = (int)picked;
+        g->shovelMode = false;
         debug_log("  -> selected plant %d", (int)picked);
         play_sound("select");
         return;
     }
 
-    /* 3. 點到棋盤且已選植物 → 種下 */
-    if (g->selectedPlant != PLANT_NONE) {
+    /* 2b. 點到鏟子按鈕 → 切換鏟子模式 */
+    if (mx >= SHOVEL_X && mx < SHOVEL_X + SHOVEL_W &&
+        my >= SHOVEL_Y && my < SHOVEL_Y + SHOVEL_H) {
+        g->shovelMode = !g->shovelMode;
+        if (g->shovelMode) g->selectedPlant = PLANT_NONE;
+        debug_log("  -> shovelMode=%d", g->shovelMode);
+        play_sound("select");
+        return;
+    }
+
+    /* 3. 點到棋盤：鏟子模式挖除植物；否則種下選中的植物 */
+    if (g->shovelMode || g->selectedPlant != PLANT_NONE) {
         int bx = mx - BOARD_X;
         int by = my - BOARD_Y;
         /* 先確認點在棋盤「右下方」範圍內，再做整數除法。
@@ -138,22 +156,30 @@ static void handle_left_click(Game *g, int mx, int my) {
             int row = by / CELL_H;
             debug_log("  -> board click col=%d row=%d", col, row);
             if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
-                int before = g->sun;
-                place_plant(g, (PlantType)g->selectedPlant, row, col);
-                if (g->sun != before) {
-                    debug_log("  -> planted OK");
-                    play_sound("plant");
+                if (g->shovelMode) {
+                    if (remove_plant(g, row, col)) {
+                        debug_log("  -> dug out plant");
+                        play_sound("plant");
+                    }
                 } else {
-                    debug_log("  -> plant FAILED (notice=%s)", g->notice);
+                    int before = g->sun;
+                    place_plant(g, (PlantType)g->selectedPlant, row, col);
+                    if (g->sun != before) {
+                        debug_log("  -> planted OK");
+                        play_sound("plant");
+                    } else {
+                        debug_log("  -> plant FAILED (notice=%s)", g->notice);
+                    }
                 }
             }
         }
     }
 }
 
-/* 處理滑鼠右鍵：取消目前選取的植物 */
+/* 處理滑鼠右鍵：取消目前選取的植物與鏟子模式 */
 static void handle_right_click(Game *g) {
     g->selectedPlant = PLANT_NONE;
+    g->shovelMode = false;
 }
 
 /* 處理 STATE_STORY 的鍵盤：SPACE/ENTER 推進對話 */

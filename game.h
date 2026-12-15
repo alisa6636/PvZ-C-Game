@@ -27,7 +27,7 @@
 #define FPS             60
 
 #define MAX_LEVELS      5        /* 五個關卡 */
-#define MAX_PLANTS      30
+#define MAX_PLANTS      50       /* 植物槽上限：棋盤 9x5=45 格，30 是不夠的（右三欄種滿會無聲失敗） */
 #define MAX_ZOMBIES     40
 #define MAX_PROJECTILES 100
 #define MAX_SUN         20
@@ -129,6 +129,7 @@ typedef struct {
     int       currentLevel;              /* 目前關卡 1~5 */
     int       sun;                       /* 陽光資源 */
     int       selectedPlant;             /* 選中的植物（PLANT_*） */
+    bool      shovelMode;                /* 鏟子模式：開啟時點植物即挖除（與選植物互斥） */
     int       zombiesKilled;
     Plant     plants[MAX_PLANTS];
     Zombie    zombies[MAX_ZOMBIES];
@@ -160,6 +161,7 @@ int  plant_cost(PlantType t);           /* 取得植物造價（無效回傳 -1�
 void toggle_pause(Game *g);            /* 暫停/繼續（PLAYING <-> PAUSED） */
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
+bool remove_plant(Game *g, int row, int col);  /* 鏟子挖除植物（不退陽光）；回傳是否挖到 */
 bool check_level_clear(Game *g);
 bool next_level(Game *g);          /* 進入下一關（回傳是否成功） */
 bool select_level(Game *g, int levelId); /* 關卡選擇：直接跳到指定關卡 */
