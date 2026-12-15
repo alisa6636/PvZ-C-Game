@@ -635,15 +635,29 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     fill_rect(ren, 0, 0, WINDOW_W, 70, color_rgba(45, 70, 45, 240));
     draw_text(ren, 16, 10, "Plants vs Zombies", 2, color_rgba(240, 245, 220, 255));
 
-    /* sun counter */
-    fill_rect(ren, 16, 36, 120, 28, color_rgba(80, 70, 30, 255));
-    draw_circle(ren, 32, 50, 9, color_rgba(255, 225, 80, 255));
+    /* 陽光計數器（咖啡色底＋雙層邊框＋頂部高光，看起來更有立體感；
+     * 底寬依數字長度自動調整，三位數／四位數都包得住） */
     snprintf(buf, sizeof(buf), "Sun: %d", g->sun);
-    draw_text(ren, 48, 43, buf, 2, color_rgba(255, 245, 180, 255));
+    int sunTxtW = text_width(buf, 2);
+    int sbX = 16, sbY = 34, sbH = 30;
+    int sbW = 34 + sunTxtW + 10;            /* 圖示區＋數字＋右邊留白 */
+    int txtX = sbX + 34;
+    int iconCx = sbX + 17, iconCy = sbY + sbH / 2;
+    /* 底色＋頂部高光（模擬光澤） */
+    fill_rect(ren, sbX, sbY, sbW, sbH, color_rgba(92, 76, 34, 255));
+    fill_rect(ren, sbX + 2, sbY + 2, sbW - 4, 2, color_rgba(148, 126, 62, 255));
+    /* 雙層邊框（外深內淺） */
+    draw_rect(ren, sbX, sbY, sbW, sbH, color_rgba(40, 32, 12, 255));
+    draw_rect(ren, sbX + 1, sbY + 1, sbW - 2, sbH - 2, color_rgba(150, 130, 70, 255));
+    /* 太陽圖示：外圈＋內圈 */
+    draw_circle(ren, iconCx, iconCy, 10, color_rgba(255, 198, 60, 255));
+    draw_circle(ren, iconCx, iconCy, 7, color_rgba(255, 236, 120, 255));
+    /* 數字（垂直置中於底框） */
+    draw_text(ren, txtX, sbY + (sbH - 14) / 2, buf, 2, color_rgba(255, 250, 220, 255));
 
     /* level / state */
     snprintf(buf, sizeof(buf), "Lv %d  Kills %d", g->currentLevel, g->zombiesKilled);
-    draw_text(ren, 170, 43, buf, 2, color_rgba(230, 240, 220, 255));
+    draw_text(ren, 185, 43, buf, 2, color_rgba(230, 240, 220, 255));
 
     const char *stateText = "PLAYING";
     if (g->state == STATE_MENU) stateText = "MENU";
@@ -652,7 +666,7 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     else if (g->state == STATE_LEVEL_CLEAR) stateText = "LEVEL CLEAR";
     else if (g->state == STATE_GAME_OVER) stateText = "GAME OVER";
     snprintf(buf, sizeof(buf), "State: %s", stateText);
-    draw_text(ren, 420, 43, buf, 2, color_rgba(255, 230, 140, 255));
+    draw_text(ren, 435, 43, buf, 2, color_rgba(255, 230, 140, 255));
 
     /* seed packets（深綠底框，標題與種子欄水平置中） */
     {
@@ -702,22 +716,23 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
                   lbl, 2, color_rgba(30, 20, 10, 255));
     }
 
-    /* controls hint（移到視窗右下角：加底框、標題、按鍵對齊） */
-    int hw = 124;
+    /* controls hint（視窗右下角；深綠框與上方種子框水平對齊：
+     * 同左邊 PANEL_X、同寬 140，垂直位置維持原本靠下） */
     int hh = 87;   /* 5 行按鍵說明（含鏟子） */
-    int hx = WINDOW_W - 12 - (hw + 16);   /* 靠右：離右邊 12px */
-    int hy = WINDOW_H - 12 - (hh + 16);   /* 靠下：離下邊 12px */
+    int cfx = PANEL_X;                        /* 與種子框同左緣（770） */
+    int cfw = WINDOW_W - PANEL_X - 10;        /* 與種子框同寬（140） */
+    int cfy = WINDOW_H - 12 - (hh + 16) - 8;  /* 框頂（與原本垂直位置一致） */
     /* 底框（深綠底＋淺綠邊） */
-    fill_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(35, 55, 35, 210));
-    draw_rect(ren, hx - 8, hy - 8, hw + 16, hh + 16, color_rgba(150, 185, 120, 255));
+    fill_rect(ren, cfx, cfy, cfw, hh + 16, color_rgba(35, 55, 35, 210));
+    draw_rect(ren, cfx, cfy, cfw, hh + 16, color_rgba(150, 185, 120, 255));
     /* 標題（水平置中於底框） */
-    int frameCenterX = hx + hw / 2;
+    int frameCenterX = cfx + cfw / 2;
     const char *ctrlTitle = "CONTROLS";
-    draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, hy, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
+    draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, cfy + 8, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
     /* 按鍵行：每行水平置中於底框 */
     const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause", "Shovel Dig"};
     for (int i = 0; i < 5; i++) {
-        int ly = hy + 18 + i * 13;
+        int ly = cfy + 8 + 18 + i * 13;
         draw_text(ren, frameCenterX - text_width(ctrlLines[i], 1) / 2, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
     }
 }
