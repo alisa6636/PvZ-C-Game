@@ -374,13 +374,12 @@ void update_playing(Game *g) {
             }
         }
         else if (p->type == PLANT_CHERRY_BOMB) {
-            /* 櫻桃炸彈：引信倒數，歸零後十字範圍爆炸 */
+            /* 櫻桃炸彈：引信倒數，歸零後 3x3 九宮格範圍爆炸 */
             if (p->cooldown > 0) {
                 p->cooldown--;
             } else {
-                /* 爆炸：十字範圍＝櫻桃所在格＋上下左右四格（不含對角），
-                 * 對範圍內所有殭屍造成 400 傷害。
-                 * （原 3x3 九宮格太廣；十字只影響同列/同行相鄰格） */
+                /* 爆炸：3x3 九宮格＝櫻桃所在格＋周圍八格（含對角），
+                 * 對範圍內所有殭屍造成 400 傷害。 */
                 for (int j = 0; j < MAX_ZOMBIES; j++) {
                     Zombie *z = &g->zombies[j];
                     if (!z->active) continue;
@@ -389,8 +388,7 @@ void update_playing(Game *g) {
                     int dRow = z->row - p->row;
                     int dCol = zCol - p->col;
                     bool near = (dRow >= -1 && dRow <= 1) && (dCol >= -1 && dCol <= 1);
-                    bool cross = (dRow == 0) || (dCol == 0);  /* 同列或同行才是十字，排除對角 */
-                    if (!near || !cross) continue;
+                    if (!near) continue;
 
                     /* 範圍傷害：先扣防具再扣血 */
                     int dmg = 400;

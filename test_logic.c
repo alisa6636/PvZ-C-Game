@@ -356,6 +356,15 @@ int main(void) {
     CHECK(g.zombies[0].hp == 100, "鐵桶殭屍炸後剩 100 血（防具 300 全破＋溢出 100 扣本體）");
     CHECK(g.zombies[0].armorHp == 0, "鐵桶防具被炸毀（armorHp=0）");
 
+    /* 13b. 櫻桃 3x3 九宮格：對角格的殭屍也會被炸到（十字範圍則不会） */
+    load_level(&g, 1);
+    g.sun = 500;
+    place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);   /* 櫻桃在 row=2, col=3 */
+    spawn_zombie(&g, ZOMBIE_NORMAL, 3);          /* 殭屍在 row=3（櫻桃下一列） */
+    g.zombies[0].x = 4 * CELL_W;                 /* 腳趾(320+40=360)在第 4 欄＝櫻桃右下對角格 */
+    for (int f = 0; f < 70; f++) update_playing(&g);
+    CHECK(!g.zombies[0].active, "櫻桃 3x3：對角格（右下）的普通殭屍也被炸死");
+
     /* 14. 殭屍站在櫻桃格上：不能吃掉櫻桃，櫻桃照常爆炸並炸死殭屍 */
     load_level(&g, 1);
     g.sun = 500;
