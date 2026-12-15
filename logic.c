@@ -284,16 +284,6 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
     z->speed *= ZOMBIE_SPEED_SCALE;
 }
 
-/* ===== 擊殺獎勵：第 4 關以後，擊殺殭屍掉落陽光 ===== */
-/* 前 3 關維持原版（擊殺不給陽光），第 4 關起每殺一隻給 KILL_SUN_REWARD 點陽光，
- * 讓後期關卡更有反饋、玩家能靠殺殭屍補陽光。 */
-#define KILL_SUN_REWARD 10
-static void grant_kill_sun(Game *g) {
-    if (g->currentLevel >= 4) {
-        g->sun += KILL_SUN_REWARD;
-    }
-}
-
 /* ===== 每幀更新（核心） ===== */
 
 void update_playing(Game *g) {
@@ -401,7 +391,6 @@ void update_playing(Game *g) {
                     if (z->hp <= 0) {
                         z->active = false;
                         g->zombiesKilled++;
-                        grant_kill_sun(g);   /* 第 4 關以後擊殺給陽光 */
                     }
                 }
                 /* 炸彈自身消失 */
@@ -445,7 +434,6 @@ void update_playing(Game *g) {
                 if (z->hp <= 0) {
                     z->active = false;
                     g->zombiesKilled++;
-                    grant_kill_sun(g);   /* 第 4 關以後擊殺給陽光 */
                 }
                 break;
             }

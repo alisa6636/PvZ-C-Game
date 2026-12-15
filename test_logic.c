@@ -378,7 +378,7 @@ int main(void) {
     CHECK(cherryGone, "殭屍站在櫻桃格上，櫻桃仍會爆炸（不會被吃掉）");
     CHECK(!g.zombies[0].active, "爆炸炸死同格的普通殭屍");
 
-    /* 15. 擊殺獎勵：第 4 關以後擊殺殭屍給陽光（10 點），前 3 關不給 */
+    /* 15. 擊殺獎勵已移除：任何關卡擊殺殭屍都不給陽光（回歸測試） */
     /* 15a. 第 1 關：擊殺不給陽光（維持原版） */
     load_level(&g, 1);
     g.sun = 1000;
@@ -389,7 +389,7 @@ int main(void) {
     CHECK(!g.zombies[0].active, "第 1 關：櫻桃炸死普通殭屍");
     CHECK(g.sun == 800, "第 1 關：擊殺不給陽光（sun 維持 800）");
 
-    /* 15b. 第 4 關：擊殺給 10 點陽光 */
+    /* 15b. 第 4 關：擊殺也不給陽光（擊殺獎勵功能已移除） */
     load_level(&g, 4);
     g.sun = 1000;
     place_plant(&g, PLANT_CHERRY_BOMB, 2, 3);   /* 扣 200 → 800 */
@@ -397,7 +397,7 @@ int main(void) {
     g.zombies[0].x = 4 * CELL_W;
     for (int f = 0; f < 70; f++) update_playing(&g);
     CHECK(!g.zombies[0].active, "第 4 關：櫻桃炸死普通殭屍");
-    CHECK(g.sun == 810, "第 4 關：擊殺給 10 點陽光（sun 800→810）");
+    CHECK(g.sun == 800, "第 4 關：擊殺不給陽光（sun 維持 800）");
 
     /* 16. 回歸測試：棋盤全部 45 格（9 欄 × 5 列）都能種
      *     舊 bug：MAX_PLANTS=30 < 45，種滿 30 株後右邊三欄無聲失敗 */
