@@ -815,7 +815,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
         snprintf(prog, sizeof(prog), "%d / %d", idx + 1, count);
         draw_text_ttf(ren, x + 24, y + boxH - 34, prog, 18,
                       color_rgba(200, 210, 190, 255));
-        draw_text_ttf(ren, x + 150, y + boxH - 34, "Press SPACE to continue", 18,
+        draw_text_ttf(ren, x + 150, y + boxH - 34, "CLICK to continue", 18,
                       color_rgba(255, 230, 140, 255));
         return;
     }
@@ -833,7 +833,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
     if (speaker) draw_text(ren, x + 30, y + 70, speaker, 2, color_rgba(180, 220, 255, 255));
     if (text)    draw_text(ren, x + 30, y + 104, text, 2, color_rgba(240, 245, 230, 255));
     char prog[64];
-    snprintf(prog, sizeof(prog), "%d / %d  SPACE to continue", idx + 1, count);
+    snprintf(prog, sizeof(prog), "%d / %d  CLICK to continue", idx + 1, count);
     draw_text(ren, x + 30, y + boxH - 30, prog, 1, color_rgba(255, 230, 140, 255));
 }
 
