@@ -729,18 +729,25 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     int frameCenterX = cfx + cfw / 2;
     const char *ctrlTitle = "CONTROLS";
     draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, cfy + 8, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
-    /* 按鍵行：左緣對齊（先算最寬一行，讓整塊水平置中於底框，
-     * 但每行都從同一左緣開始，看起來才整齊） */
-    const char *ctrlLines[] = {"LMB   Plant", "RMB   Cancel", "1-4   Seed", "P     Pause", "Shovel Dig"};
-    int maxW = 0;
+    /* 按鍵行：拆成「按鍵欄＋說明欄」兩欄，按鍵靠左、說明對齊同一欄。
+     * 先算最寬按鍵與最寬說明，讓整塊水平置中於底框。 */
+    const char *ctrlKeys[]  = {"LMB", "RMB", "1-4", "P", "Shovel"};
+    const char *ctrlDescs[] = {"Plant", "Cancel", "Seed", "Pause", "Dig"};
+    int keyColW = 0, descColW = 0;
     for (int i = 0; i < 5; i++) {
-        int w = text_width(ctrlLines[i], 1);
-        if (w > maxW) maxW = w;
+        int wk = text_width(ctrlKeys[i], 1);
+        int wd = text_width(ctrlDescs[i], 1);
+        if (wk > keyColW) keyColW = wk;
+        if (wd > descColW) descColW = wd;
     }
-    int lineLeftX = cfx + (cfw - maxW) / 2;   /* 整塊置中，但每行左緣對齊 */
+    int gap = 10;                                   /* 按鍵與說明的間距 */
+    int blockW = keyColW + gap + descColW;          /* 整塊寬度 */
+    int lineLeftX = cfx + (cfw - blockW) / 2;       /* 整塊水平置中 */
+    int descX = lineLeftX + keyColW + gap;          /* 說明欄固定左緣 */
     for (int i = 0; i < 5; i++) {
         int ly = cfy + 8 + 18 + i * 13;
-        draw_text(ren, lineLeftX, ly, ctrlLines[i], 1, color_rgba(225, 235, 215, 255));
+        draw_text(ren, lineLeftX, ly, ctrlKeys[i], 1, color_rgba(225, 235, 215, 255));
+        draw_text(ren, descX, ly, ctrlDescs[i], 1, color_rgba(225, 235, 215, 255));
     }
 }
 
