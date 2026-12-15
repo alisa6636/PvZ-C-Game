@@ -695,12 +695,10 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
         } else {
             draw_rect(ren, sx, sy, SHOVEL_W, SHOVEL_H, color_rgba(20, 20, 20, 255));
         }
-        /* 簡單鏟子圖示：直柄＋鏟頭（畫在文字左側） */
-        fill_rect(ren, sx + 18, sy + 10, 6, 22, color_rgba(90, 60, 30, 255));
-        fill_rect(ren, sx + 14, sy + 30, 14, 10, color_rgba(180, 180, 190, 255));
+        /* 文字水平＋垂直置中於按鈕（點陣字型每字高 7*scale） */
         const char *lbl = "Shovel";
         int tw = text_width(lbl, 2);
-        draw_text(ren, sx + 36 + (SHOVEL_W - 36 - tw) / 2, sy + (SHOVEL_H - 16) / 2,
+        draw_text(ren, sx + (SHOVEL_W - tw) / 2, sy + (SHOVEL_H - 7 * 2) / 2,
                   lbl, 2, color_rgba(30, 20, 10, 255));
     }
 
