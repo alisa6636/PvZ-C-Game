@@ -4,113 +4,121 @@
 
 ## 📦 技術
 
-- **語言**：C
-- **圖形/音效**：SDL2（＋SDL2_ttf、SDL2_mixer）
-- **開發環境**：Visual Studio 2022（或 VS Code）
+- **語言**：C（C99）
+- **圖形/音效**：SDL2（＋SDL2_image、SDL2_mixer、SDL2_ttf）
+- **開發環境**：Visual Studio 2022（或更新版）
 - **版本控制**：Git + GitHub
 
 ## 🌿 分支分工
 
 | 分支 | 負責人 | 內容 |
 |---|---|---|
-| `main` | 統合者 | 主線，只接受 Pull Request 合併 |
-| `feature/objects` | 成員 A | 物件設計：`game.h`、植物/殭屍/投射物/陽光結構與定義 |
-| `feature/logic` | 成員 B | 遊戲邏輯：主迴圈、碰撞、波次生成、5 關流程 |
-| `feature/art-audio` | 成員 C | 美術與音效：SDL2 渲染、sprite、動畫、音效播放 |
-| `feature/story` | 成員 D | 劇情：5 關劇情腳本、對話框、Boss 演出 |
+| `main` | alisa6636（統合者） | 主線，只接受 Pull Request 合併 |
+| `feature/objects` | Fayecat01 | 物件設計：`game.h`、植物/殭屍/投射物/陽光結構與定義 |
+| `feature/logic` | alisa6636 | 遊戲邏輯：主迴圈、碰撞、波次生成、5 關流程 |
+| `feature/art-audio-assets` | Daisy | 美術與音效：SDL2 渲染、sprite、動畫、音效播放 |
+| `feature/story` | Lin Yun Hsuan | 劇情：5 關劇情腳本、對話框、Boss 演出 |
+| `feature/game-balance` | alisa6636 | 整合分支：合併各分支、難度平衡、UI 修正 |
 
-**開發順序**：`objects`（最先定稿，是大家的基礎）→ `logic` 與 `art-audio` 並行 → `story` 最後。
+## 🔨 建置與執行
 
-## 🚀 新手開始（每位組員照做）
+### 需求
 
-### 1. 裝工具
+- Visual Studio 2022+（安裝時勾「使用 C++ 的桌面開發」）
+- SDL2 四個函式庫（VC 版本，安裝方式見下方「SDL2 安裝」）
 
-| 工具 | 下載 | 必要性 |
-|---|---|---|
-| Git | https://git-scm.com/downloads | 🔴 必裝 |
-| Visual Studio 2022 Community（勾「使用 C++ 的桌面開發」） | https://visualstudio.microsoft.com/zh-hant/ | 🔴 必裝 |
-| VS Code（選配，方便管理 git） | https://code.visualstudio.com/ | 🟡 建議 |
-| SDL2 | 美術分支開始時再裝，見下方說明 | 🟡 之後 |
+### 快速建置（推薦）
 
-### 2. Clone 倉庫
-
-打開 PowerShell（或 VS Code 終端機）：
+專案根目錄有 `build.bat`，會自動偵測 Visual Studio 與 SDL2 路徑：
 
 ```powershell
-cd Documents
-git clone https://github.com/alisa6636/PvZ-C-Game.git
-cd PvZ-C-Game
+# 建置遊戲（需要 SDL2）
+.\build.bat
+
+# 只跑邏輯測試（純 C，不需要 SDL2）
+.\build.bat test
 ```
 
-### 3. 切到自己的分支
+建置成功後執行：
 
 ```powershell
-git checkout feature/objects    # 成員 A
-git checkout feature/logic      # 成員 B
-git checkout feature/art-audio  # 成員 C
-git checkout feature/story      # 成員 D
+.\pvz_game.exe
 ```
 
-### 4. 第一次 push 自己的分支
+`build.bat` 會自動把 4 個 SDL2 DLL 複製到 exe 旁邊，遊戲可直接執行。
+
+### SDL2 路徑設定
+
+`build.bat` 預設在 `C:\SDL2` 尋找 SDL2。如果你的 SDL2 裝在別處，設定環境變數：
 
 ```powershell
-git push -u origin 自己的分支名
+$env:SDL2_ROOT = "D:\MySDL2"   # 指向 SDL2 根資料夾
+.\build.bat
 ```
 
-## 🔄 日常工作流程
+## 🔧 SDL2 安裝
+
+遊戲模式需要 **4 個 SDL2 函式庫**：
+
+| 函式庫 | 用途 |
+|---|---|
+| SDL2 | 核心（視窗、輸入、計時） |
+| SDL2_image | 載入 PNG/JPG 圖片 |
+| SDL2_mixer | 播放音效與音樂 |
+| SDL2_ttf | 文字渲染 |
+
+### 安裝步驟
+
+1. 下載 4 個 ZIP（VC 版本）：
+   - [SDL2-devel-VC.zip](https://github.com/libsdl-org/SDL/releases)
+   - [SDL2_image-devel-VC.zip](https://github.com/libsdl-org/SDL_image/releases)
+   - [SDL2_mixer-devel-VC.zip](https://github.com/libsdl-org/SDL_mixer/releases)
+   - [SDL2_ttf-devel-VC.zip](https://github.com/libsdl-org/SDL_ttf/releases)
+
+2. 全部解壓到 `C:\SDL2\`，資料夾結構如下：
 
 ```
-開工 → git pull（更新）
-     → 寫程式
-     → git add .
-     → git commit -m "說明這次改了什麼"
-     → git push（上傳）
-     → 功能完成 → 開 Pull Request → 統合者審查 → 合併進 main
+C:\SDL2\
+├── SDL2-2.32.10\
+│   ├── include\        （SDL.h 等標頭檔，扁平結構）
+│   └── lib\x64\
+├── SDL2_image-2.8.2\
+│   ├── include\
+│   └── lib\x64\
+├── SDL2_mixer-2.8.2\
+│   ├── include\
+│   └── lib\x64\
+└── SDL2_ttf-2.22.0\
+    ├── include\
+    └── lib\x64\
 ```
 
-### VS Code 圖形化操作（不用打指令）
+> **注意**：VC 壓縮包的 `include\` 是扁平結構（`SDL.h` 直接在 `include\` 下，沒有 `SDL2` 子資料夾），而原始碼使用 `<SDL2/SDL.h>` 寫法——`build.bat` 會自動把所有標頭檔整合成正確結構，不需手動處理。
 
-1. VS Code 開啟 `PvZ-C-Game` 資料夾
-2. 左側「原始檔控制」圖示（樹枝圖示）
-3. **Pull**：左下角 `...` → 拉取（Pull），或點狀態列 🔄
-4. **Commit**：檔案旁 `+` 加入暫存 → 輸入訊息 → 點 ✓ 提交
-5. **Push**：左下角 `...` → 推送（Push），或點狀態列 ↑
-6. **切分支**：點左下角分支名 → 選自己的分支
-
-## 📏 協作規則
-
-1. **只在自己分支 commit**，不要動別人的分支
-2. **每天開工先 `git pull`**，拿別人最新修改
-3. **commit 訊息要寫清楚**做了什麼（例：`完成向日葵生產陽光`）
-4. **合併進 main 一律走 Pull Request**，由統合者審查
-5. 衝突處理：**誰開 PR 誰解決**，處理完再請統合者合併
+> 如果解壓後出現巢狀同名資料夾（如 `SDL2_ttf-2.22.0\SDL2_ttf-2.22.0\`），`build.bat` 會自動偵測正確路徑，不影響建置。
 
 ## 🎮 遊戲規格
 
 - 棋盤：9 欄 × 5 列
 - 5 個關卡，每關有最終 Boss
-- 植物：向日葵（生產陽光）、豌豆射手（攻擊）、堅果（阻擋）、櫻桃炸彈（範圍爆炸）…
-- 殭屍：一般、旗幟、Cone 頭、鐵桶、Boss
+- 植物：向日葵（生產陽光）、豌豆射手（攻擊）、堅果（阻擋）、櫻桃炸彈（3×3 範圍爆炸）
+- 殭屍：一般、旗幟、Cone 頭、鐵桶、Boss（各關不同）
 - 資源：陽光（种植物消耗）
+- 鏟子：可挖除已種植的植物（不退陽光）
 
-## 📁 檔案結構（規劃）
+## 📁 檔案結構
 
 ```
 PvZ-C-Game/
-├── game.h        共用法標頭（結構、枚舉、函式宣告）
-├── objects.c     物件定義（objects 分支）
-├── logic.c       遊戲邏輯（logic 分支）
-├── render.c      SDL2 渲染（art-audio 分支）
-├── story.c       劇情（story 分支）
-└── assets/       圖片、音效（art-audio 分支）
+├── game.h           共用法標頭（結構、枚舉、函式宣告）
+├── objects.c        物件定義（植物/殭屍/關卡資料表）
+├── logic.c          遊戲邏輯（主迴圈、碰撞、波次、關卡流程）
+├── render.c         SDL2 渲染（繪製棋盤、植物、殭屍、UI）
+├── audio.c          SDL2 音效（播放、音量控制）
+├── story.c          劇情（對話、關卡介紹）
+├── main.c           程式進入點
+├── test_logic.c     邏輯單元測試
+├── build.bat        可攜式建置腳本
+├── assets/          圖片、音效（45 個檔案）
+└── README.md        本文件
 ```
-
-## 🔧 SDL2 安裝（美術分支開始前）
-
-1. 下載 https://github.com/libsdl-org/SDL/releases 的 **SDL2-devel-VC.zip**
-2. 解壓到 `C:\SDL2\`
-3. Visual Studio 專案設定：
-   - Include：`C:\SDL2\include`
-   - Lib：`C:\SDL2\lib\x64`
-   - 連結：`SDL2.lib`、`SDL2main.lib`
-   - 把 `SDL2.dll` 複製到執行檔目錄
