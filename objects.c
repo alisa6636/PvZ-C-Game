@@ -36,20 +36,21 @@ static const Plant plantTable[PLANT_COUNT] = {
         .cost = 100,
     },
 
-    /* 堅果：1000 血、無攻擊（純阻擋）、造價 50 */
+    /* 堅果：2000 血、無攻擊（純阻擋）、造價 50（原 1000 血，調硬讓它更耐啃） */
     [PLANT_WALL_NUT] = {
         .type = PLANT_WALL_NUT,
-        .hp = 1000, .maxHp = 1000,
+        .hp = 2000, .maxHp = 2000,
         .cooldown = 0,
         .cost = 50,
     },
 
-    /* 櫻桃炸彈：放下後 60 幀（1 秒）引信引爆、範圍爆炸後消失、造價 150 */
+    /* 櫻桃炸彈：放下後 60 幀（1 秒）引信引爆、範圍爆炸後消失、造價 200
+     * （原 150 太便宜、範圍傷害又高，調升造價；殭屍無法啃食炸彈） */
     [PLANT_CHERRY_BOMB] = {
         .type = PLANT_CHERRY_BOMB,
         .hp = 1, .maxHp = 1,
         .cooldown = 60,
-        .cost = 150,
+        .cost = 200,
     },
 };
 
@@ -78,20 +79,20 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
         .damage = 1,
     },
 
-    /* Cone 頭殭屍：200 血 + 370 防具（ Cone 頭吸收） */
+    /* Cone 頭殭屍：200 血 + 160 防具（Cone 頭吸收；原 370 太硬，調弱） */
     [ZOMBIE_CONE] = {
         .type = ZOMBIE_CONE,
         .hp = 200, .maxHp = 200,
-        .armorHp = 370,
+        .armorHp = 160,
         .speed = 0.2f,
         .damage = 1,
     },
 
-    /* 鐵桶殭屍：200 血 + 1100 防具（鐵桶吸收） */
+    /* 鐵桶殭屍：200 血 + 300 防具（鐵桶吸收；原 1100→500→300，逐步調弱） */
     [ZOMBIE_BUCKET] = {
         .type = ZOMBIE_BUCKET,
         .hp = 200, .maxHp = 200,
-        .armorHp = 1100,
+        .armorHp = 300,
         .speed = 0.2f,
         .damage = 1,
     },
@@ -110,25 +111,65 @@ static const Zombie zombieTable[ZOMBIE_COUNT] = {
 /* ===== 關卡設定（5 關） =====
  * 關卡名稱為英文占位，正式劇情名稱之後由 story 分支填入。
  * zombieBudget：本關殭屍總數；spawnInterval：生成間隔（影格）。
- * unlockable：本關可使用的植物（3 種）。 */
+ * unlockable：本關可使用的植物（目前 4 種全部關卡開放；之後新增植物再擴充）。
+ * enemies/enemyCount：本關出現的敵人種類（由弱到強排列，生成時「依進度遞進」：
+ *   前期出前面的弱敵人、後期才遞進到後面的強敵人）：
+ *     L1 一般+旗幟｜L2 一般+鐵桶｜L3 一般+旗幟+Cone｜L4 +鐵桶｜L5 全部。
+ * bossType：本關 Boss 種類（對應 story 的 Boss：
+ *   旗幟殭屍頭目／鐵桶王／錐頭巨無霸／旗幟大隊長／殭屍王）。 */
 static const Level levelTable[MAX_LEVELS] = {
-    { 1, "Level 1 - Front Lawn",      10, 300, ZOMBIE_BOSS, 200,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_CHERRY_BOMB } },
-    { 2, "Level 2 - Night Fog",       15, 250, ZOMBIE_BOSS, 300,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 3, "Level 3 - Pool Side",       20, 200, ZOMBIE_BOSS, 400,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 4, "Level 4 - Roof Top",        25, 150, ZOMBIE_BOSS, 500,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
-    { 5, "Level 5 - Final Showdown",  30, 120, ZOMBIE_BOSS, 800,
-      { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT } },
+    /* 第 1 關「夜色警報」：前幾波一般殭屍、最後才來旗幟（Boss=旗幟殭屍頭目），2 種 */
+    {
+        .levelId = 1, .name = "Level 1 - Front Lawn",
+        .zombieBudget = 6, .spawnInterval = 360,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG },
+        .enemyCount = 2,
+        .bossType = ZOMBIE_FLAG, .bossHp = 400,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 2 關「溫室停電」：一般+鐵桶（Boss=鐵桶王），2 種 */
+    {
+        .levelId = 2, .name = "Level 2 - Night Fog",
+        .zombieBudget = 9, .spawnInterval = 300,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_BUCKET },
+        .enemyCount = 2,
+        .bossType = ZOMBIE_BUCKET, .bossHp = 600,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 3 關「積水步道」：一般+旗幟+Cone（Boss=錐頭巨無霸），3 種 */
+    {
+        .levelId = 3, .name = "Level 3 - Pool Side",
+        .zombieBudget = 12, .spawnInterval = 260,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE },
+        .enemyCount = 3,
+        .bossType = ZOMBIE_CONE, .bossHp = 800,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 4 關「屋頂斷訊」：一般+旗幟+Cone+鐵桶（Boss=旗幟大隊長），4 種 */
+    {
+        .levelId = 4, .name = "Level 4 - Roof Top",
+        .zombieBudget = 15, .spawnInterval = 220,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE, ZOMBIE_BUCKET },
+        .enemyCount = 4,
+        .bossType = ZOMBIE_FLAG, .bossHp = 1000,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
+    /* 第 5 關「黎明前線」：全部種類（Boss=殭屍王），5 種 */
+    {
+        .levelId = 5, .name = "Level 5 - Final Showdown",
+        .zombieBudget = 18, .spawnInterval = 180,
+        .enemies = { ZOMBIE_NORMAL, ZOMBIE_FLAG, ZOMBIE_CONE, ZOMBIE_BUCKET, ZOMBIE_BOSS },
+        .enemyCount = 5,
+        .bossType = ZOMBIE_BOSS, .bossHp = 1500,
+        .unlockable = { PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB },
+    },
 };
 
 /* ===== 初始化 ===== */
 
 /* 初始化整個遊戲狀態：
  * - 全部物件歸零（視為未使用）
- * - 狀態回到主選單、目前關卡 1、初始陽光 50
+ * - 狀態回到主選單、目前關卡 1、初始陽光 150
  * - 從 levelTable 載入 5 關定義
  * - 設定隨機種子（讓每輪遊戲的殭屍列、陽光位置不同） */
 void game_init(Game *g) {
@@ -138,10 +179,12 @@ void game_init(Game *g) {
 
     g->state = STATE_MENU;
     g->currentLevel = 1;
-    g->sun = 50;                /* 初始陽光 */
+    g->sun = 150;               /* 初始陽光（改回 150，起步較寬裕） */
     g->selectedPlant = PLANT_NONE;
     g->zombiesKilled = 0;
     g->frameCount = 0;
+    g->notice[0] = '\0';
+    g->noticeTimer = 0;
 
     /* 載入 5 關定義 */
     for (int i = 0; i < MAX_LEVELS; i++) {
@@ -154,7 +197,7 @@ void game_init(Game *g) {
 /* 載入指定關卡（levelId：1~MAX_LEVELS）：
  * - 驗證關卡編號，無效直接忽略
  * - 清空棋盤上所有植物/殭屍/投射物/陽光
- * - 重設計數（陽光 50、擊殺 0、影格 0）並進入遊戲狀態
+ * - 重設計數（陽光 150、擊殺 0、影格 0）並進入遊戲狀態
  * 關卡定義正常由 game_init 載入；若尚未載入，這裡會補上。 */
 void load_level(Game *g, int levelId) {
     if (g == NULL) return;
@@ -172,9 +215,11 @@ void load_level(Game *g, int levelId) {
     for (int i = 0; i < MAX_SUN; i++)         g->suns[i].active = false;
 
     g->currentLevel = levelId;
-    g->sun = 50;
+    g->sun = 150;               /* 每關開始給 150 陽光（改回 150） */
     g->zombiesKilled = 0;
     g->frameCount = 0;
+    g->notice[0] = '\0';
+    g->noticeTimer = 0;
     g->state = STATE_PLAYING;
 }
 

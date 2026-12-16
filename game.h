@@ -27,7 +27,7 @@
 #define FPS             60
 
 #define MAX_LEVELS      5        /* 五個關卡 */
-#define MAX_PLANTS      30
+#define MAX_PLANTS      50       /* 植物槽上限：棋盤 9x5=45 格，30 是不夠的（右三欄種滿會無聲失敗） */
 #define MAX_ZOMBIES     40
 #define MAX_PROJECTILES 100
 #define MAX_SUN         20
@@ -105,6 +105,9 @@ typedef struct {
     int   value;
     bool  fromSky;      /* 天上掉下來的 vs 向日葵生產的 */
     int   lifetime;     /* 剩餘存在時間（影格） */
+    int   sourcePlant;  /* 生產這顆陽光的植物索引（天上掉落的 = -1）。
+                         * 向日葵的陽光被領取時，用這個索引把該株向日葵的
+                         * 生產計時重新起算（見 logic.c 的 collect_sun_at）。 */
 } Sun;
 
 /* ===== 關卡定義 ===== */
@@ -113,9 +116,11 @@ typedef struct {
     char name[64];                /* 關卡名稱（劇情分支填入） */
     int  zombieBudget;            /* 本關殭屍總數 */
     int  spawnInterval;           /* 殭屍生成間隔（影格） */
+    ZombieType enemies[5];        /* 本關出現的敵人種類（第 1 關 1 種 … 第 5 關 5 種，Boss 算在其中） */
+    int  enemyCount;              /* enemies 有效筆數（1~5） */
     ZombieType bossType;          /* 本關 Boss */
     int  bossHp;                  /* Boss 血量 */
-    PlantType unlockable[3];      /* 本關可使用的植物 */
+    PlantType unlockable[4];      /* 本關可使用的植物（目前 4 種全開；之後新增植物再擴充） */
 } Level;
 
 /* ===== 遊戲全域狀態 ===== */
@@ -124,6 +129,7 @@ typedef struct {
     int       currentLevel;              /* 目前關卡 1~5 */
     int       sun;                       /* 陽光資源 */
     int       selectedPlant;             /* 選中的植物（PLANT_*） */
+    bool      shovelMode;                /* 鏟子模式：開啟時點植物即挖除（與選植物互斥） */
     int       zombiesKilled;
     Plant     plants[MAX_PLANTS];
     Zombie    zombies[MAX_ZOMBIES];
@@ -131,6 +137,8 @@ typedef struct {
     Sun       suns[MAX_SUN];
     Level     levels[MAX_LEVELS];
     unsigned int frameCount;              /* 已執行影格數 */
+    char       notice[64];                /* 暫時的提示訊息（如「陽光不足」），0 幀數倒數歸零後隱藏 */
+    int        noticeTimer;               /* 提示訊息剩餘顯示幀數（0 = 不顯示） */
 } Game;
 
 /* ===== 函式宣告（依分支實作） ===== */
@@ -153,6 +161,7 @@ int  plant_cost(PlantType t);           /* 取得植物造價（無效回傳 -1�
 void toggle_pause(Game *g);            /* 暫停/繼續（PLAYING <-> PAUSED） */
 void spawn_zombie(Game *g, ZombieType t, int row);
 void place_plant(Game *g, PlantType t, int row, int col);
+bool remove_plant(Game *g, int row, int col);  /* 鏟子挖除植物（不退陽光）；回傳是否挖到 */
 bool check_level_clear(Game *g);
 bool next_level(Game *g);          /* 進入下一關（回傳是否成功） */
 bool select_level(Game *g, int levelId); /* 關卡選擇：直接跳到指定關卡 */

@@ -7,6 +7,7 @@
 #define USE_SDL
 #include "game.h"
 
+#include <SDL2/SDL_image.h>
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -21,6 +22,29 @@
 #define BOARD_X 40
 #define BOARD_Y 80
 #define PANEL_X (BOARD_X + COLS * CELL_W + 10)
+#define MAX_SPRITE_FRAMES 4
+
+/* 鏟子按鈕：位置必須與 main.c 的點判完全一致 */
+#define SHOVEL_W 120
+#define SHOVEL_H 50
+#define SHOVEL_X (PANEL_X + (WINDOW_W - PANEL_X - 10 - SHOVEL_W) / 2)
+#define SHOVEL_Y (BOARD_Y + 286)
+
+/* ---------- sprite 載入（SDL2_image）---------- */
+typedef struct {
+    SDL_Texture *frames[MAX_SPRITE_FRAMES];
+    int frame_count;
+    int w;
+    int h;
+} SpriteAnim;
+
+static SpriteAnim g_plantSprites[PLANT_COUNT];
+static SpriteAnim g_zombieSprites[ZOMBIE_COUNT];
+static SpriteAnim g_peaSprite;
+static SpriteAnim g_sunSprite;
+static bool g_spritesReady = false;
+static bool g_spritesInitTried = false;
+static SDL_Renderer *g_spritesRenderer = NULL;
 
 /* ===== SDL2_ttf 中文文字支援（可選） ===== */
 #ifdef USE_TTF
@@ -59,6 +83,86 @@ bool render_init(void) {
 #else
     return false;
 #endif
+}
+
+/* ---------- sprite 載入函式 ---------- */
+static SDL_Texture *load_texture_file(SDL_Renderer *ren, const char *path) {
+    SDL_Texture *tex = IMG_LoadTexture(ren, path);
+    return tex; /* NULL = 找不到檔，呼叫端會退回 fallback */
+}
+
+static void load_sprite_anim(SDL_Renderer *ren, SpriteAnim *anim, const char *base, int count) {
+    anim->frame_count = 0;
+    anim->w = 0;
+    anim->h = 0;
+    for (int i = 0; i < MAX_SPRITE_FRAMES; i++) anim->frames[i] = NULL;
+    for (int i = 0; i < count && i < MAX_SPRITE_FRAMES; i++) {
+        char path[256];
+        snprintf(path, sizeof(path), "assets/images/%s_%d.png", base, i);
+        SDL_Texture *tex = load_texture_file(ren, path);
+        if (!tex) break;
+        anim->frames[anim->frame_count++] = tex;
+        if (anim->w == 0) SDL_QueryTexture(tex, NULL, NULL, &anim->w, &anim->h);
+    }
+}
+
+static void load_sprite_single(SDL_Renderer *ren, SpriteAnim *anim, const char *name) {
+    anim->frame_count = 0;
+    anim->w = 0;
+    anim->h = 0;
+    for (int i = 0; i < MAX_SPRITE_FRAMES; i++) anim->frames[i] = NULL;
+    char path[256];
+    snprintf(path, sizeof(path), "assets/images/%s.png", name);
+    SDL_Texture *tex = load_texture_file(ren, path);
+    if (tex) {
+        anim->frames[0] = tex;
+        anim->frame_count = 1;
+        SDL_QueryTexture(tex, NULL, NULL, &anim->w, &anim->h);
+    }
+}
+
+static void ensure_sprites_loaded(SDL_Renderer *ren) {
+    if (g_spritesInitTried && g_spritesRenderer == ren) return;
+    g_spritesInitTried = true;
+    g_spritesRenderer = ren;
+
+    int flags = IMG_INIT_PNG;
+    int initted = IMG_Init(flags);
+    if ((initted & flags) == 0) {
+        fprintf(stderr, "[render] IMG_Init(PNG): %s (will still try loading)\n", IMG_GetError());
+    }
+
+    load_sprite_anim(ren, &g_plantSprites[PLANT_SUNFLOWER], "sunflower", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_PEA_SHOOTER], "peashooter", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_WALL_NUT], "wallnut", 2);
+    load_sprite_anim(ren, &g_plantSprites[PLANT_CHERRY_BOMB], "cherrybomb", 2);
+
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_NORMAL], "zombie", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_FLAG], "zombie_flag", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_CONE], "zombie_cone", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_BUCKET], "zombie_bucket", 4);
+    load_sprite_anim(ren, &g_zombieSprites[ZOMBIE_BOSS], "zombie_boss", 4);
+
+    load_sprite_single(ren, &g_peaSprite, "pea");
+    load_sprite_anim(ren, &g_sunSprite, "sun", 2);
+
+    g_spritesReady = (g_plantSprites[PLANT_SUNFLOWER].frame_count > 0 ||
+                      g_zombieSprites[ZOMBIE_NORMAL].frame_count > 0 ||
+                      g_sunSprite.frame_count > 0);
+    if (g_spritesReady) {
+        printf("[render] sprite images loaded from assets/images/\n");
+    } else {
+        printf("[render] no sprite images found, using primitive fallback\n");
+    }
+}
+
+static void draw_sprite_frame(SDL_Renderer *ren, const SpriteAnim *anim, int frame, int x, int y, int w, int h) {
+    if (!anim || anim->frame_count <= 0) return;
+    if (frame < 0) frame = 0;
+    SDL_Texture *tex = anim->frames[frame % anim->frame_count];
+    if (!tex) return;
+    SDL_Rect dst = {x, y, w, h};
+    SDL_RenderCopy(ren, tex, NULL, &dst);
 }
 
 /* 以 TTF 繪製一行 UTF-8 文字；g_ttfFont 為 NULL 時直接返回（由呼叫端退回點陣字型）。
@@ -140,6 +244,14 @@ static void draw_text(SDL_Renderer *ren, int x, int y, const char *text, int sca
         draw_char(ren, cx, y, *p, scale, col);
         cx += (5 + 1) * scale;
     }
+}
+
+/* 計算點陣列文字寬度（每個字元advance=6*scale，最後一字去掉尾部空白） */
+static int text_width(const char *s, int scale) {
+    int len = 0;
+    for (const char *p = s; *p; p++) len++;
+    if (len == 0) return 0;
+    return len * 6 * scale - scale;
 }
 
 /* Filled rectangle helper. */
@@ -253,8 +365,8 @@ static const char *zombie_label(ZombieType t) {
     }
 }
 
-/* Draw one plant with a simple idle animation. */
-static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
+/* Draw one plant with a simple idle animation (primitive fallback). */
+static void draw_plant_fallback(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
     if (!p || !p->active) return;
     int baseX = BOARD_X + p->col * CELL_W;
     int baseY = BOARD_Y + p->row * CELL_H;
@@ -311,10 +423,37 @@ static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
     draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
 }
 
-/* Draw one zombie with walking / eating animation. */
-static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
+/* Draw one plant: sprite frame animation when images are available,
+ * otherwise the primitive fallback above. */
+static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
+    if (!p || !p->active) return;
+    int baseX = BOARD_X + p->col * CELL_W;
+    int baseY = BOARD_Y + p->row * CELL_H;
+
+    const SpriteAnim *anim = (p->type >= 0 && p->type < PLANT_COUNT) ? &g_plantSprites[p->type] : NULL;
+    if (anim && anim->frame_count > 0) {
+        /* 兩格待機動畫：隨時間與 animFrame 輪播 */
+        int frame = ((int)frameCount / 12 + p->animFrame / 6) % anim->frame_count;
+        if (p->type == PLANT_PEA_SHOOTER && p->cooldown > 0 && p->cooldown < 10) {
+            frame = 1 % anim->frame_count; /* 射擊瞬間切到第二格 */
+        } else if (p->type == PLANT_CHERRY_BOMB) {
+            frame = ((int)frameCount / 6) % anim->frame_count; /* 引信閃爍加快 */
+        }
+        draw_sprite_frame(ren, anim, frame, baseX, baseY, CELL_W, CELL_H);
+    } else {
+        draw_plant_fallback(ren, p, frameCount);
+    }
+
+    /* hp bar */
+    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
+}
+
+/* Draw one zombie with walking / eating animation (primitive fallback). */
+static void draw_zombie_fallback(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
     if (!z || !z->active) return;
-    int baseX = (int)z->x;
+    /* 殭屍存的是棋盤本地座標，繪製時要補上棋盤 X 偏移，
+     * 才與植物（同樣加 BOARD_X 繪製）對齊 */
+    int baseX = (int)z->x + BOARD_X;
     int baseY = BOARD_Y + z->row * CELL_H;
     int cx = baseX + CELL_W / 2;
     int cy = baseY + CELL_H / 2;
@@ -373,7 +512,45 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
     /* hp bars */
     draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
     if (z->armorHp > 0) {
-        int armorMax = (z->type == ZOMBIE_BUCKET) ? 200 : (z->type == ZOMBIE_CONE ? 100 : z->armorHp);
+        /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 300）。
+         * 舊寫法寫死 100/200，防具高於上限時條會永遠顯示滿格，
+         * 玩家看不到防具被扣血，誤以為豌豆打不到 */
+        const Zombie *tpl = zombie_template(z->type);
+        int armorMax = tpl ? tpl->armorHp : z->armorHp;
+        if (armorMax < z->armorHp) armorMax = z->armorHp;
+        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax);
+        /* tint armor bar blueish by overdrawing */
+        fill_rect(ren, baseX + 9, baseY + 10, (int)((float)(CELL_W - 18) * ((float)z->armorHp / armorMax)), 2, color_rgba(120, 170, 255, 180));
+    }
+}
+
+/* Draw one zombie: sprite frame animation when images are available,
+ * otherwise the primitive fallback above. */
+static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
+    if (!z || !z->active) return;
+    /* 殭屍存的是棋盤本地座標，繪製時要補上棋盤 X 偏移，
+     * 才與植物（同樣加 BOARD_X 繪製）對齊 */
+    int baseX = (int)z->x + BOARD_X;
+    int baseY = BOARD_Y + z->row * CELL_H;
+
+    const SpriteAnim *anim = (z->type >= 0 && z->type < ZOMBIE_COUNT) ? &g_zombieSprites[z->type] : NULL;
+    if (anim && anim->frame_count > 0) {
+        /* 影格 0-1：走路；2-3：啃食 */
+        int walk = ((int)frameCount / 10 + z->animFrame / 4) % 2;
+        int eat = 2 + (((int)frameCount / 6 + z->animFrame / 4) % 2);
+        int frame = z->eating ? eat : walk;
+        if (frame >= anim->frame_count) frame = frame % anim->frame_count;
+        draw_sprite_frame(ren, anim, frame, baseX, baseY, CELL_W, CELL_H);
+    } else {
+        draw_zombie_fallback(ren, z, frameCount);
+    }
+
+    /* hp bars */
+    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
+    if (z->armorHp > 0) {
+        /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 300） */
+        const Zombie *tpl = zombie_template(z->type);
+        int armorMax = tpl ? tpl->armorHp : z->armorHp;
         if (armorMax < z->armorHp) armorMax = z->armorHp;
         draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax);
         /* tint armor bar blueish by overdrawing */
@@ -386,12 +563,16 @@ static void draw_projectiles(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         const Projectile *p = &g->projectiles[i];
         if (!p->active) continue;
-        int x = (int)p->x;
-        int y = (int)p->y;
-        draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
-        draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
-        /* trail */
-        fill_rect(ren, x - 16, y - 2, 8, 4, color_rgba(120, 220, 120, 120));
+        int x = (int)p->x + BOARD_X;   /* 補上棋盤 X 偏移，與植物/殭屍同一座標系 */
+        int y = (int)p->y + BOARD_Y;   /* 補上棋盤 Y 偏移，子彈才與植物/殭屍同一列 */
+        if (g_peaSprite.frame_count > 0) {
+            draw_sprite_frame(ren, &g_peaSprite, 0, x - 16, y - 16, 32, 32);
+        } else {
+            draw_circle(ren, x, y, 7, color_rgba(90, 240, 90, 255));
+            draw_circle(ren, x - 2, y - 2, 3, color_rgba(180, 255, 180, 255));
+            /* trail */
+            fill_rect(ren, x - 16, y - 2, 8, 4, color_rgba(120, 220, 120, 120));
+        }
     }
 }
 
@@ -400,26 +581,35 @@ static void draw_suns(SDL_Renderer *ren, const Game *g) {
     for (int i = 0; i < MAX_SUN; i++) {
         const Sun *s = &g->suns[i];
         if (!s->active) continue;
-        int x = (int)s->x;
-        int y = (int)s->y;
+        /* 陽光存的是棋盤本地座標，繪製時要補上棋盤偏移，
+         * 否則會畫到 HUD 區／偏離植物位置 */
+        int x = (int)s->x + BOARD_X;
+        int y = (int)s->y + BOARD_Y;
         int pulse = (int)(sinf((g->frameCount + i * 7) * 0.1f) * 2.0f);
-        /* rays */
-        for (int r = 0; r < 8; r++) {
-            float a = r * 0.785398f + g->frameCount * 0.02f;
-            int rx = x + (int)(cosf(a) * (16 + pulse));
-            int ry = y + (int)(sinf(a) * (16 + pulse));
-            SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
-            SDL_RenderDrawLine(ren, x, y, rx, ry);
+        if (g_sunSprite.frame_count > 0) {
+            int size = 56 + pulse * 2;
+            int frame = ((int)g->frameCount / 10 + i) % g_sunSprite.frame_count;
+            draw_sprite_frame(ren, &g_sunSprite, frame, x - size / 2, y - size / 2, size, size);
+        } else {
+            /* rays */
+            for (int r = 0; r < 8; r++) {
+                float a = r * 0.785398f + g->frameCount * 0.02f;
+                int rx = x + (int)(cosf(a) * (16 + pulse));
+                int ry = y + (int)(sinf(a) * (16 + pulse));
+                SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
+                SDL_RenderDrawLine(ren, x, y, rx, ry);
+            }
+            draw_circle(ren, x, y, 12 + pulse, color_rgba(255, 225, 80, 255));
+            draw_circle(ren, x, y, 8 + pulse / 2, color_rgba(255, 245, 150, 255));
         }
-        draw_circle(ren, x, y, 12 + pulse, color_rgba(255, 225, 80, 255));
-        draw_circle(ren, x, y, 8 + pulse / 2, color_rgba(255, 245, 150, 255));
     }
 }
 
 /* Draw one seed packet in the right panel. */
 static void draw_seed_packet(SDL_Renderer *ren, int x, int y, int w, int h, PlantType t, bool selected, int sunAmount) {
-    const int costs[] = {0, 50, 100, 50, 150};
-    int cost = (t >= 0 && t < PLANT_COUNT) ? costs[t] : 0;
+    /* 造價直接取用 logic/objects 的 plant_cost()，避免與資料表不同步 */
+    int cost = plant_cost(t);
+    if (cost < 0) cost = 0;
     bool affordable = sunAmount >= cost;
     SDL_Color base = plant_color(t);
     if (!affordable) { base.r /= 2; base.g /= 2; base.b /= 2; }
@@ -443,17 +633,31 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
 
     /* top bar */
     fill_rect(ren, 0, 0, WINDOW_W, 70, color_rgba(45, 70, 45, 240));
-    draw_text(ren, 16, 10, "Plants vs Zombies (C/SDL2) - Member C", 2, color_rgba(240, 245, 220, 255));
+    draw_text(ren, 16, 10, "Plants vs Zombies", 2, color_rgba(240, 245, 220, 255));
 
-    /* sun counter */
-    fill_rect(ren, 16, 36, 120, 28, color_rgba(80, 70, 30, 255));
-    draw_circle(ren, 32, 50, 9, color_rgba(255, 225, 80, 255));
+    /* 陽光計數器（咖啡色底＋雙層邊框＋頂部高光，看起來更有立體感；
+     * 底寬依數字長度自動調整，三位數／四位數都包得住） */
     snprintf(buf, sizeof(buf), "Sun: %d", g->sun);
-    draw_text(ren, 48, 43, buf, 2, color_rgba(255, 245, 180, 255));
+    int sunTxtW = text_width(buf, 2);
+    int sbX = 16, sbY = 34, sbH = 30;
+    int sbW = 34 + sunTxtW + 10;            /* 圖示區＋數字＋右邊留白 */
+    int txtX = sbX + 34;
+    int iconCx = sbX + 17, iconCy = sbY + sbH / 2;
+    /* 底色＋頂部高光（模擬光澤） */
+    fill_rect(ren, sbX, sbY, sbW, sbH, color_rgba(92, 76, 34, 255));
+    fill_rect(ren, sbX + 2, sbY + 2, sbW - 4, 2, color_rgba(148, 126, 62, 255));
+    /* 雙層邊框（外深內淺） */
+    draw_rect(ren, sbX, sbY, sbW, sbH, color_rgba(40, 32, 12, 255));
+    draw_rect(ren, sbX + 1, sbY + 1, sbW - 2, sbH - 2, color_rgba(150, 130, 70, 255));
+    /* 太陽圖示：外圈＋內圈 */
+    draw_circle(ren, iconCx, iconCy, 10, color_rgba(255, 198, 60, 255));
+    draw_circle(ren, iconCx, iconCy, 7, color_rgba(255, 236, 120, 255));
+    /* 數字（垂直置中於底框） */
+    draw_text(ren, txtX, sbY + (sbH - 14) / 2, buf, 2, color_rgba(255, 250, 220, 255));
 
     /* level / state */
     snprintf(buf, sizeof(buf), "Lv %d  Kills %d", g->currentLevel, g->zombiesKilled);
-    draw_text(ren, 170, 43, buf, 2, color_rgba(230, 240, 220, 255));
+    draw_text(ren, 185, 43, buf, 2, color_rgba(230, 240, 220, 255));
 
     const char *stateText = "PLAYING";
     if (g->state == STATE_MENU) stateText = "MENU";
@@ -462,23 +666,89 @@ static void draw_hud(SDL_Renderer *ren, const Game *g) {
     else if (g->state == STATE_LEVEL_CLEAR) stateText = "LEVEL CLEAR";
     else if (g->state == STATE_GAME_OVER) stateText = "GAME OVER";
     snprintf(buf, sizeof(buf), "State: %s", stateText);
-    draw_text(ren, 420, 43, buf, 2, color_rgba(255, 230, 140, 255));
+    draw_text(ren, 435, 43, buf, 2, color_rgba(255, 230, 140, 255));
 
-    /* seed packets */
-    int sx = PANEL_X;
-    int sy = BOARD_Y + 10;
-    draw_text(ren, sx, sy - 2, "Seeds", 2, color_rgba(240, 240, 220, 255));
-    sy += 22;
-    PlantType order[] = {PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB};
-    for (int i = 0; i < 4; i++) {
-        draw_seed_packet(ren, sx, sy + i * 60, 120, 50, order[i], g->selectedPlant == (int)order[i], g->sun);
+    /* seed packets（深綠底框，標題與種子欄水平置中） */
+    {
+        PlantType order[] = {PLANT_SUNFLOWER, PLANT_PEA_SHOOTER, PLANT_WALL_NUT, PLANT_CHERRY_BOMB};
+        int pktW = 120, pktH = 50, pktGap = 60;
+
+        /* 底框：與右側面板底同寬（140），水平對齊面板 */
+        int frameW = WINDOW_W - PANEL_X - 10;   /* 140 */
+        int frameX = PANEL_X;
+        int frameY = BOARD_Y + 4;               /* 84 */
+        int frameH = 266;                        /* 84 → 350，包住標題＋4 張種子欄 */
+
+        /* 底框（深綠底＋淺綠邊）先畫，讓標題與種子欄疊在上面 */
+        fill_rect(ren, frameX, frameY, frameW, frameH, color_rgba(35, 55, 35, 210));
+        draw_rect(ren, frameX, frameY, frameW, frameH, color_rgba(150, 185, 120, 255));
+
+        /* 標題 "Seeds" 水平置中 */
+        const char *title = "Seeds";
+        int titleX = frameX + (frameW - text_width(title, 2)) / 2;
+        draw_text(ren, titleX, frameY + 6, title, 2, color_rgba(240, 240, 220, 255));
+
+        /* 4 張種子欄：水平置中；垂直位置維持 BOARD_Y+32（與 main.c 點判一致） */
+        int pktX = frameX + (frameW - pktW) / 2;
+        for (int i = 0; i < 4; i++) {
+            draw_seed_packet(ren, pktX, BOARD_Y + 32 + i * pktGap, pktW, pktH,
+                             order[i], g->selectedPlant == (int)order[i], g->sun);
+        }
     }
 
-    /* controls hint */
-    draw_text(ren, PANEL_X, BOARD_Y + 280, "LClick place", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 292, "RClick cancel", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 304, "1-4 select seed", 1, color_rgba(220, 230, 210, 255));
-    draw_text(ren, PANEL_X, BOARD_Y + 316, "P pause", 1, color_rgba(220, 230, 210, 255));
+    /* 鏟子按鈕（種子框下方；位置與 main.c 點判一致）。
+     * 開啟鏟子模式時加黃框高亮，提示玩家「點植物即挖除」 */
+    {
+        int sx = SHOVEL_X, sy = SHOVEL_Y;
+        fill_rect(ren, sx, sy, SHOVEL_W, SHOVEL_H, color_rgba(45, 45, 50, 255));
+        fill_rect(ren, sx + 3, sy + 3, SHOVEL_W - 6, SHOVEL_H - 6,
+                  g->shovelMode ? color_rgba(205, 145, 75, 255) : color_rgba(140, 95, 55, 255));
+        if (g->shovelMode) {
+            draw_rect(ren, sx - 2, sy - 2, SHOVEL_W + 4, SHOVEL_H + 4, color_rgba(255, 255, 120, 255));
+            draw_rect(ren, sx - 1, sy - 1, SHOVEL_W + 2, SHOVEL_H + 2, color_rgba(255, 255, 120, 255));
+        } else {
+            draw_rect(ren, sx, sy, SHOVEL_W, SHOVEL_H, color_rgba(20, 20, 20, 255));
+        }
+        /* 文字水平＋垂直置中於按鈕（點陣字型每字高 7*scale） */
+        const char *lbl = "Shovel";
+        int tw = text_width(lbl, 2);
+        draw_text(ren, sx + (SHOVEL_W - tw) / 2, sy + (SHOVEL_H - 7 * 2) / 2,
+                  lbl, 2, color_rgba(30, 20, 10, 255));
+    }
+
+    /* controls hint（視窗右下角；深綠框與上方種子框水平對齊：
+     * 同左邊 PANEL_X、同寬 140，垂直位置維持原本靠下） */
+    int hh = 87;   /* 5 行按鍵說明（含鏟子） */
+    int cfx = PANEL_X;                        /* 與種子框同左緣（770） */
+    int cfw = WINDOW_W - PANEL_X - 10;        /* 與種子框同寬（140） */
+    int cfy = WINDOW_H - 12 - (hh + 16) - 8;  /* 框頂（與原本垂直位置一致） */
+    /* 底框（深綠底＋淺綠邊） */
+    fill_rect(ren, cfx, cfy, cfw, hh + 16, color_rgba(35, 55, 35, 210));
+    draw_rect(ren, cfx, cfy, cfw, hh + 16, color_rgba(150, 185, 120, 255));
+    /* 標題（水平置中於底框） */
+    int frameCenterX = cfx + cfw / 2;
+    const char *ctrlTitle = "CONTROLS";
+    draw_text(ren, frameCenterX - text_width(ctrlTitle, 1) / 2, cfy + 8, ctrlTitle, 1, color_rgba(255, 245, 180, 255));
+    /* 按鍵行：拆成「按鍵欄＋說明欄」兩欄，按鍵靠左、說明對齊同一欄。
+     * 先算最寬按鍵與最寬說明，讓整塊水平置中於底框。 */
+    const char *ctrlKeys[]  = {"LMB", "RMB", "1-4", "P", "Shovel"};
+    const char *ctrlDescs[] = {"Plant", "Cancel", "Seed", "Pause", "Dig"};
+    int keyColW = 0, descColW = 0;
+    for (int i = 0; i < 5; i++) {
+        int wk = text_width(ctrlKeys[i], 1);
+        int wd = text_width(ctrlDescs[i], 1);
+        if (wk > keyColW) keyColW = wk;
+        if (wd > descColW) descColW = wd;
+    }
+    int gap = 10;                                   /* 按鍵與說明的間距 */
+    int blockW = keyColW + gap + descColW;          /* 整塊寬度 */
+    int lineLeftX = cfx + (cfw - blockW) / 2;       /* 整塊水平置中 */
+    int descX = lineLeftX + keyColW + gap;          /* 說明欄固定左緣 */
+    for (int i = 0; i < 5; i++) {
+        int ly = cfy + 8 + 18 + i * 13;
+        draw_text(ren, lineLeftX, ly, ctrlKeys[i], 1, color_rgba(225, 235, 215, 255));
+        draw_text(ren, descX, ly, ctrlDescs[i], 1, color_rgba(225, 235, 215, 255));
+    }
 }
 
 /* Dim the screen and show a centered message box. */
@@ -559,7 +829,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
         snprintf(prog, sizeof(prog), "%d / %d", idx + 1, count);
         draw_text_ttf(ren, x + 24, y + boxH - 34, prog, 18,
                       color_rgba(200, 210, 190, 255));
-        draw_text_ttf(ren, x + 150, y + boxH - 34, "Press SPACE to continue", 18,
+        draw_text_ttf(ren, x + 150, y + boxH - 34, "CLICK to continue", 18,
                       color_rgba(255, 230, 140, 255));
         return;
     }
@@ -577,7 +847,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
     if (speaker) draw_text(ren, x + 30, y + 70, speaker, 2, color_rgba(180, 220, 255, 255));
     if (text)    draw_text(ren, x + 30, y + 104, text, 2, color_rgba(240, 245, 230, 255));
     char prog[64];
-    snprintf(prog, sizeof(prog), "%d / %d  SPACE to continue", idx + 1, count);
+    snprintf(prog, sizeof(prog), "%d / %d  CLICK to continue", idx + 1, count);
     draw_text(ren, x + 30, y + boxH - 30, prog, 1, color_rgba(255, 230, 140, 255));
 }
 
@@ -585,6 +855,7 @@ static void draw_story_overlay(SDL_Renderer *ren, const Game *g) {
 void render(Game *g, SDL_Renderer *ren) {
     if (!g || !ren) return;
 
+    ensure_sprites_loaded(ren);
     draw_board(ren, g->frameCount);
 
     /* plants */
@@ -606,22 +877,34 @@ void render(Game *g, SDL_Renderer *ren) {
     /* HUD */
     draw_hud(ren, g);
 
+    /* 暫時的提示訊息（如「陽光不足」「格子已佔用」），畫面下方置中顯示約 2 秒 */
+    if (g->noticeTimer > 0 && g->notice[0] != '\0') {
+        int tw = (int)strlen(g->notice) * 12;   /* scale=2 時每字約 12px 寬 */
+        int bx = (WINDOW_W - tw - 24) / 2;
+        int by = WINDOW_H - 42;
+        fill_rect(ren, bx, by, tw + 24, 30, color_rgba(30, 30, 30, 235));
+        draw_rect(ren, bx, by, tw + 24, 30, color_rgba(255, 220, 100, 255));
+        draw_text(ren, bx + 12, by + 8, g->notice, 2, color_rgba(255, 240, 180, 255));
+    }
+
     /* state overlays */
     if (g->state == STATE_MENU) {
-        draw_overlay(ren, "PVZ - Main Menu", "Press ENTER to start", "Member C: art/audio ready");
+        draw_overlay(ren, "PVZ - Main Menu", "Click or press ENTER to start", NULL);
     } else if (g->state == STATE_STORY) {
         draw_story_overlay(ren, g);
     } else if (g->state == STATE_PAUSED) {
-        draw_overlay(ren, "Paused", "Press P to resume", "Take a breath.");
+        draw_overlay(ren, "Paused", "Click or press P to resume", "Take a breath.");
     } else if (g->state == STATE_LEVEL_CLEAR) {
         char line[64];
         snprintf(line, sizeof(line), "Level %d cleared! Kills: %d", g->currentLevel, g->zombiesKilled);
-        draw_overlay(ren, "Level Clear", line, "Press ENTER for next level");
+        draw_overlay(ren, "Level Clear", line, "Click or press ENTER for next level");
     } else if (g->state == STATE_GAME_OVER) {
-        draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Press R to retry");
+        draw_overlay(ren, "Game Over", "The zombies ate your brains!", "Click or press R to retry");
     } else if (g->state == STATE_GAME_CLEAR) {
-        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Press R to play again");
+        draw_overlay(ren, "You Win!", "All 5 levels cleared!", "Click or press R to play again");
     }
 
-    SDL_RenderPresent(ren);
+    /* 注意：這裡不呼叫 SDL_RenderPresent。
+     * 主迴圈（main.c）在 render() 之後才 present，
+     * 並用 SDL_RenderSetLogicalSize 統一處理縮放與滑鼠座標換算。 */
 }
