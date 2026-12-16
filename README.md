@@ -17,7 +17,7 @@
 | `feature/objects` | Fayecat01 | 物件設計：`game.h`、植物/殭屍/投射物/陽光結構與定義 |
 | `feature/logic` | alisa6636 | 遊戲邏輯：主迴圈、碰撞、波次生成、5 關流程 |
 | `feature/art-audio-assets` | Daisy | 美術與音效：SDL2 渲染、sprite、動畫、音效播放 |
-| `feature/story` | Lin Yun Hsuan | 劇情：5 關劇情腳本、對話框、Boss 演出 |
+| `feature/story` | 林芸萱（Lin Yun Hsuan） | 劇情：5 關劇情腳本、對話框、Boss 演出 |
 | `feature/game-balance` | alisa6636 | 整合分支：合併各分支、難度平衡、UI 修正 |
 
 ## 🔨 建置與執行
