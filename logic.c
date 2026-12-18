@@ -244,6 +244,7 @@ void spawn_zombie(Game *g, ZombieType t, int row) {
     z->x = (float)(COLS * CELL_W);   /* 從右側外進入 */
     z->eating = false;
     z->animFrame = 0;
+    z->isBoss = false;               /* 一般生成都不是 Boss；關卡 Boss 由 Boss 生成段另外標記 */
 
     /* 依類型設定屬性 */
     switch (t) {
@@ -577,6 +578,18 @@ void update_playing(Game *g) {
             story_boss_enter(g);
         } else {
             spawn_zombie(g, lv->bossType, ROWS / 2);
+            /* 幫 Boss 套用關卡表的 bossHp 並標記 isBoss：
+             * 第 1~4 關的 Boss 種類與一般殭屍相同（旗幟/鐵桶/Cone），
+             * spawn_zombie 只對 ZOMBIE_BOSS 套用 bossHp，若不在這裡補，
+             * Boss 只有 200 滴血、跟一般殭屍一模一樣（玩家感覺不到 Boss 出現）。
+             * （此條件保證場上已清空，剛生成的唯一一隻 active 殭屍就是 Boss） */
+            for (int i = 0; i < MAX_ZOMBIES; i++) {
+                if (g->zombies[i].active) {
+                    g->zombies[i].isBoss = true;
+                    g->zombies[i].hp = g->zombies[i].maxHp = lv->bossHp;
+                    break;
+                }
+            }
             /* Boss 出場同時派出 3 隻護衛殭屍（Boss 所在列與上下相鄰列），
              * 讓 Boss 戰更有壓力：玩家需同時防守多條路線 */
             int bossRow = ROWS / 2;

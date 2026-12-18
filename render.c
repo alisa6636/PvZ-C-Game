@@ -306,14 +306,14 @@ static SDL_Color zombie_color(ZombieType t) {
     }
 }
 
-/* Horizontal hp bar. */
-static void draw_health_bar(SDL_Renderer *ren, int x, int y, int w, int h, int hp, int maxHp) {
+/* Horizontal hp bar（填充色由呼叫端指定：一般殭屍/植物用綠色，Boss 用紅色） */
+static void draw_health_bar(SDL_Renderer *ren, int x, int y, int w, int h, int hp, int maxHp, SDL_Color fill) {
     if (maxHp <= 0) maxHp = 1;
     if (hp < 0) hp = 0;
     if (hp > maxHp) hp = maxHp;
     fill_rect(ren, x, y, w, h, color_rgba(40, 40, 40, 255));
     int ww = (int)((float)w * ((float)hp / (float)maxHp));
-    fill_rect(ren, x, y, ww, h, color_rgba(80, 220, 90, 255));
+    fill_rect(ren, x, y, ww, h, fill);
     draw_rect(ren, x, y, w, h, color_rgba(0, 0, 0, 255));
 }
 
@@ -420,7 +420,7 @@ static void draw_plant_fallback(SDL_Renderer *ren, const Plant *p, Uint32 frameC
     }
 
     /* hp bar */
-    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
+    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp, color_rgba(80, 220, 90, 255));
 }
 
 /* Draw one plant: sprite frame animation when images are available,
@@ -445,7 +445,7 @@ static void draw_plant(SDL_Renderer *ren, const Plant *p, Uint32 frameCount) {
     }
 
     /* hp bar */
-    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp);
+    draw_health_bar(ren, baseX + 10, baseY + 4, CELL_W - 20, 5, p->hp, p->maxHp, color_rgba(80, 220, 90, 255));
 }
 
 /* Draw one zombie with walking / eating animation (primitive fallback). */
@@ -510,7 +510,8 @@ static void draw_zombie_fallback(SDL_Renderer *ren, const Zombie *z, Uint32 fram
     }
 
     /* hp bars */
-    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
+    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp,
+                    z->isBoss ? color_rgba(230, 60, 50, 255) : color_rgba(80, 220, 90, 255));
     if (z->armorHp > 0) {
         /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 300）。
          * 舊寫法寫死 100/200，防具高於上限時條會永遠顯示滿格，
@@ -518,7 +519,7 @@ static void draw_zombie_fallback(SDL_Renderer *ren, const Zombie *z, Uint32 fram
         const Zombie *tpl = zombie_template(z->type);
         int armorMax = tpl ? tpl->armorHp : z->armorHp;
         if (armorMax < z->armorHp) armorMax = z->armorHp;
-        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax);
+        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax, color_rgba(80, 220, 90, 255));
         /* tint armor bar blueish by overdrawing */
         fill_rect(ren, baseX + 9, baseY + 10, (int)((float)(CELL_W - 18) * ((float)z->armorHp / armorMax)), 2, color_rgba(120, 170, 255, 180));
     }
@@ -545,14 +546,30 @@ static void draw_zombie(SDL_Renderer *ren, const Zombie *z, Uint32 frameCount) {
         draw_zombie_fallback(ren, z, frameCount);
     }
 
+    /* Boss 專屬標示：閃爍金框＋頭上 BOSS 字樣。
+     * 第 1~4 關的 Boss 種類與一般殭屍相同（旗幟/鐵桶/Cone），
+     * 沒有這個標示玩家根本分不出來哪隻是 Boss */
+    if (z->isBoss) {
+        SDL_Color gold = (((int)frameCount / 8) % 2 == 0)
+                       ? color_rgba(255, 215, 80, 255)    /* 閃爍：亮金 */
+                       : color_rgba(255, 160, 40, 255);   /* 閃爍：深橘 */
+        draw_rect(ren, baseX - 2, baseY - 2, CELL_W + 4, CELL_H + 4, gold);
+        const char *label = "BOSS";
+        int lx = baseX + (CELL_W - text_width(label, 1)) / 2;
+        int ly = baseY - 13;
+        draw_text(ren, lx + 1, ly + 1, label, 1, color_rgba(20, 20, 20, 255)); /* 陰影 */
+        draw_text(ren, lx, ly, label, 1, color_rgba(255, 215, 80, 255));
+    }
+
     /* hp bars */
-    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp);
+    draw_health_bar(ren, baseX + 8, baseY + 2, CELL_W - 16, 5, z->hp, z->maxHp,
+                    z->isBoss ? color_rgba(230, 60, 50, 255) : color_rgba(80, 220, 90, 255));
     if (z->armorHp > 0) {
         /* 防具條上限改用 objects.c 模板的 armorHp（Cone 160 / 鐵桶 300） */
         const Zombie *tpl = zombie_template(z->type);
         int armorMax = tpl ? tpl->armorHp : z->armorHp;
         if (armorMax < z->armorHp) armorMax = z->armorHp;
-        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax);
+        draw_health_bar(ren, baseX + 8, baseY + 9, CELL_W - 16, 4, z->armorHp, armorMax, color_rgba(80, 220, 90, 255));
         /* tint armor bar blueish by overdrawing */
         fill_rect(ren, baseX + 9, baseY + 10, (int)((float)(CELL_W - 18) * ((float)z->armorHp / armorMax)), 2, color_rgba(120, 170, 255, 180));
     }

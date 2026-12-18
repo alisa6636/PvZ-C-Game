@@ -424,6 +424,94 @@ int main(void) {
     CHECK(g.sun == 400, "挖除後同格可補種（450 - 50 = 400）");
     CHECK(!remove_plant(&g, 3, 3), "挖空格回傳 false");
 
+    /* 18. 完整流程模擬：5 關從頭打到尾（模擬真實遊戲狀態機）
+     *     流程：選單開始 → 開場劇情 → 波次戰鬥（秒殺模擬）→
+     *           Boss 出場劇情 → Boss+護衛生成 → 擊殺 → 過關 → 下一關……
+     *     目的：驗證「Boss 劇情狀態機」與「關卡推進」在真實流程中不會互相干擾，
+     *           每一關都真的打得死 Boss、過得了關。 */
+    printf("\n=== 完整流程模擬：5 關從頭打到尾 ===\n");
+    game_init(&g);
+    load_level(&g, 1);
+    show_story(&g, 1);
+    while (story_next(&g)) { }   /* 點完第 1 關開場對話 */
+    CHECK(g.state == STATE_PLAYING, "模擬：開場劇情播完進入 PLAYING");
+
+    for (int level = 1; level <= MAX_LEVELS; level++) {
+        bool bossStorySeen = false;
+        bool bossSpawned   = false;
+        int  guard = 0;
+
+        while (guard < 30000) {
+            if (g.state == STATE_PLAYING) {
+                /* 模擬玩家：把場上所有殭屍秒殺（含 Boss 護衛）。
+                 * 在 update_playing 之前擊殺 → 殭屍不會移動就不會闖入房子 */
+                for (int i = 0; i < MAX_ZOMBIES; i++) {
+                    if (g.zombies[i].active) {
+                        g.zombies[i].active = false;
+                        g.zombiesKilled++;
+                    }
+                }
+                update_playing(&g);
+            } else if (g.state == STATE_STORY && story_is_boss_phase()) {
+                /* Boss 出場劇情：點完台詞後，下一幀才真正生成 Boss */
+                bossStorySeen = true;
+                while (story_next(&g)) { }
+                update_playing(&g);   /* 這一幀生成 Boss + 3 護衛 */
+                int bossCount = 0, total = 0;
+                for (int i = 0; i < MAX_ZOMBIES; i++) {
+                    if (!g.zombies[i].active) continue;
+                    total++;
+                    if (g.zombies[i].type == g.levels[level - 1].bossType) bossCount++;
+                }
+                if (bossCount == 1 && total == 4) {
+                    bossSpawned = true;
+                    /* Boss 血量與 isBoss 標記：應等於關卡表的 bossHp。
+                     * 回歸測試：原本第 1~4 關的 Boss 種類與一般殭屍相同，
+                     * bossHp 沒有被套用，Boss 只有 200 滴血、跟一般殭屍沒兩樣 */
+                    for (int i = 0; i < MAX_ZOMBIES; i++) {
+                        if (g.zombies[i].active &&
+                            g.zombies[i].type == g.levels[level - 1].bossType) {
+                            char hpMsg[128];
+                            snprintf(hpMsg, sizeof(hpMsg),
+                                     "第 %d 關：Boss 有 isBoss 標記", level);
+                            CHECK(g.zombies[i].isBoss, hpMsg);
+                            snprintf(hpMsg, sizeof(hpMsg),
+                                     "第 %d 關：Boss 血量 = 關卡表 bossHp（%d）",
+                                     level, g.levels[level - 1].bossHp);
+                            CHECK(g.zombies[i].maxHp == g.levels[level - 1].bossHp, hpMsg);
+                            break;
+                        }
+                    }
+                }
+            } else {
+                break;   /* LEVEL_CLEAR / GAME_OVER / GAME_CLEAR：本關結束 */
+            }
+            guard++;
+        }
+
+        char msg[128];
+        snprintf(msg, sizeof(msg), "第 %d 關：Boss 出場劇情有播放", level);
+        CHECK(bossStorySeen, msg);
+        snprintf(msg, sizeof(msg), "第 %d 關：Boss + 3 護衛有生成（共 4 隻）", level);
+        CHECK(bossSpawned, msg);
+        snprintf(msg, sizeof(msg), "第 %d 關：擊殺後判定過關（LEVEL_CLEAR）", level);
+        CHECK(g.state == STATE_LEVEL_CLEAR, msg);
+
+        if (level < MAX_LEVELS) {
+            bool advanced = next_level(&g);
+            snprintf(msg, sizeof(msg), "第 %d 關：next_level 進入第 %d 關", level, level + 1);
+            CHECK(advanced && g.currentLevel == level + 1, msg);
+            show_story(&g, level + 1);
+            while (story_next(&g)) { }   /* 點完下一關開場對話 */
+            snprintf(msg, sizeof(msg), "第 %d 關：下一關開場劇情播完回到 PLAYING", level + 1);
+            CHECK(g.state == STATE_PLAYING, msg);
+        } else {
+            bool advanced = next_level(&g);
+            CHECK(!advanced && g.state == STATE_GAME_CLEAR,
+                  "第 5 關：破關後 next_level → GAME_CLEAR（全破）");
+        }
+    }
+
     printf("\n=== 測試完成 ===\n");
     printf("失敗項目: %d\n", failures);
     return failures == 0 ? 0 : 1;

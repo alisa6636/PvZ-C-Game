@@ -87,6 +87,7 @@ typedef struct {
     int        damage;      /* 啃食傷害 */
     bool       eating;      /* 正在啃食植物 */
     int        animFrame;
+    bool       isBoss;      /* 是否為本關 Boss：血量取關卡表 bossHp、繪製時加 BOSS 標示 */
 } Zombie;
 
 /* ===== 投射物（豌豆等） ===== */
